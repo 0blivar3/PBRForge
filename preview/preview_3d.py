@@ -182,14 +182,20 @@ class PBRGLView(QOpenGLWidget):
         self._uniform("uAOIntensity",self.ao_intensity)
         self._uniform("uOpacity",self.opacity)
         self._uniform("uDisplayMode",self.display_mode)
-        keys=("albedo","normal","roughness","metallic","ao")
-        for unit,key in enumerate(keys):
+        bindings=(("albedo","uAlbedo"),("normal","uNormal"),("roughness","uRoughness"),
+                  ("metallic","uMetallic"),("ao","uAO"))
+        for unit,(key,sampler) in enumerate(bindings):
             GL.glActiveTexture(GL.GL_TEXTURE0+unit)
             GL.glBindTexture(GL.GL_TEXTURE_2D,self.textures.get(key,0))
-            self._uniform("u"+key.title(),unit)
-        for key in ("normal","roughness","metallic","ao"):
-            self._uniform("uHas"+key.title(),int(key in self.textures))
-        self._uniform("uHasAlpha",int("albedo" in self.textures and self._as_rgba(self.maps["albedo"]).shape[2]==4))
+            self._uniform(sampler,unit)
+        flags=(("normal","uHasNormal"),("roughness","uHasRoughness"),
+               ("metallic","uHasMetallic"),("ao","uHasAO"))
+        for key,uniform in flags:
+            self._uniform(uniform,int(key in self.textures))
+        albedo=self.maps.get("albedo")
+        has_alpha=bool(albedo is not None and np.asarray(albedo).ndim==3
+                       and np.asarray(albedo).shape[2]==4)
+        self._uniform("uHasAlpha",int(has_alpha))
         GL.glUseProgram(self.program)
         GL.glBindVertexArray(self.vao)
         GL.glDrawArrays(GL.GL_TRIANGLES,0,self.count)
