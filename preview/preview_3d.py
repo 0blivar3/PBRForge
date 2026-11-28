@@ -87,6 +87,9 @@ class PBRGLView(QOpenGLWidget):
             self._upload_textures()
         except Exception as exc:
             self.gl_error = str(exc)
+            panel = self.parent()
+            if panel is not None and hasattr(panel, "error_label"):
+                panel.error_label.setText("OpenGL preview unavailable: " + self.gl_error)
             self.update()
 
     def _upload_mesh(self):
