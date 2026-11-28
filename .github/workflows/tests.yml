@@ -20,6 +20,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
         run: python -m pip install --upgrade pip
+      - name: Install Linux OpenGL runtime libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1
       - name: Install application dependencies
         run: python -m pip install -r requirements.txt
       - name: Run tests
