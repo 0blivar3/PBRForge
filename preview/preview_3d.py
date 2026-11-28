@@ -209,13 +209,20 @@ class PBRGLView(QOpenGLWidget):
     def mousePressEvent(self,event):
         self.last_pos=event.position().toPoint()
     def mouseMoveEvent(self,event):
-        if self.last_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            p=event.position().toPoint(); delta=p-self.last_pos
-            self.yaw+=delta.x()*.55; self.pitch=max(-89,min(89,self.pitch+delta.y()*.55))
-            self.last_pos=p; self.update()
-        elif self.last_pos is not None and event.buttons() & Qt.MouseButton.RightButton:
-            p=event.position().toPoint(); delta=p-self.last_pos
-            self.last_pos=p; self.update()
+        if self.last_pos is None:
+            return
+        point=event.position().toPoint()
+        delta=point-self.last_pos
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            self.yaw+=delta.x()*.55
+            self.pitch=max(-89,min(89,self.pitch+delta.y()*.55))
+        elif event.buttons() & (Qt.MouseButton.RightButton | Qt.MouseButton.MiddleButton):
+            yaw,pitch=math.radians(self.yaw),math.radians(self.pitch)
+            right=np.array([math.cos(yaw),0,-math.sin(yaw)],dtype=np.float32)
+            up=np.array([-math.sin(pitch)*math.sin(yaw),math.cos(pitch),-math.sin(pitch)*math.cos(yaw)],dtype=np.float32)
+            self.target += (-delta.x()*right+delta.y()*up)*(self.distance*.0025)
+        self.last_pos=point
+        self.update()
     def mouseReleaseEvent(self,event):
         self.last_pos=None
     def wheelEvent(self,event):
@@ -247,7 +254,7 @@ class PBRPreviewPanel(QWidget):
         self.mode_combo=QComboBox(); self.mode_combo.addItems(["Lit","Roughness","Metallic","AO","Normal"])
         self.mode_combo.currentIndexChanged.connect(self._mode_changed)
         controls.addWidget(QLabel("View")); controls.addWidget(self.mode_combo)
-        reset=QComboBox(); reset.addItems(["Camera: drag to orbit · wheel to zoom","Reset camera"])
+        reset=QComboBox(); reset.addItems(["LMB orbit · RMB/MMB pan · wheel zoom","Reset camera"])
         reset.activated.connect(lambda i:self.view.reset_camera() if i==1 else None)
         controls.addWidget(reset,1)
         layout.addLayout(controls)
