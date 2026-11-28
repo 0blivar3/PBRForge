@@ -88,7 +88,11 @@ def create_mesh(name: str, segments: int = 48) -> np.ndarray:
             for v in (0, 1):
                 for u in (0, 1):
                     verts_list.append((*point(u,v), *normal, u, v))
-            idx_list.extend((base,base+2,base+1,base+1,base+2,base+3))
+            triangles = [(base,base+2,base+1),(base+1,base+2,base+3)]
+            p0, p1, p2 = (np.asarray(verts_list[index][:3]) for index in triangles[0])
+            if np.dot(np.cross(p1-p0,p2-p0),np.asarray(normal)) < 0:
+                triangles = [(a,c,b) for a,b,c in triangles]
+            idx_list.extend(index for triangle in triangles for index in triangle)
         verts, idx = np.asarray(verts_list, np.float32), np.asarray(idx_list, np.uint32)
     else:
         raise ValueError(f"Unknown preview mesh: {name}")
