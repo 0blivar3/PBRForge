@@ -168,6 +168,7 @@ class PBRGLView(QOpenGLWidget):
         view=_look_at(eye,np.zeros(3,dtype=np.float32),np.array([0,1,0],dtype=np.float32))
         projection=_perspective(45,aspect,.05,100)
         model=np.eye(4,dtype=np.float32)
+        GL.glUseProgram(self.program)
         self._uniform("uMVP",projection@view@model)
         self._uniform("uModel",model)
         self._uniform("uCameraPosition",eye)
