@@ -7,9 +7,10 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QFileDialog, QMessageBox, QSplitter, QComboBox, QSlider,
     QStatusBar, QProgressBar, QInputDialog, QCheckBox, QGroupBox,
-    QFormLayout, QScrollArea, QGraphicsPixmapItem
+    QFormLayout, QScrollArea, QGraphicsPixmapItem, QTabWidget
 )
 from app.preview import ImagePreview
+from preview.preview_3d import PBRPreviewPanel
 from core.history import MapHistory
 from core.image_io import load_image
 from core.project import save_project, load_project
@@ -69,8 +70,13 @@ class MainWindow(QMainWindow):
         fit.clicked.connect(self._fit_preview)
         toolbar.addWidget(fit)
         center_layout.addLayout(toolbar)
+        self.preview_tabs = QTabWidget()
         self.preview = ImagePreview(center)
-        center_layout.addWidget(self.preview.view, 1)
+        self.preview_tabs.addTab(self.preview.view, "2D Preview")
+        self.preview_3d = PBRPreviewPanel(center)
+        self.preview_tabs.addTab(self.preview_3d, "3D Material")
+        self.preview_tabs.currentChanged.connect(self._on_preview_tab_changed)
+        center_layout.addWidget(self.preview_tabs, 1)
         self.info_label = QLabel("No texture loaded")
         self.info_label.setObjectName("muted")
         center_layout.addWidget(self.info_label)
@@ -209,7 +215,15 @@ class MainWindow(QMainWindow):
             self.current_map = keys[row]
             self._refresh_preview()
 
+    def _on_preview_tab_changed(self, index):
+        if index == 1:
+            self._sync_3d_preview()
+
+    def _sync_3d_preview(self):
+        self.preview_3d.set_material(self.maps, self.source)
+
     def _refresh_preview(self, *_):
+        self._sync_3d_preview()
         if self.source is None:
             return
         result = self.source if self.current_map == "source" else self.maps.get(self.current_map)
