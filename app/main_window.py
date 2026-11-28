@@ -2,58 +2,37 @@ from __future__ import annotations
 from pathlib import Path
 import numpy as np
 from PySide6.QtCore import Qt, QThread
-from PySide6.QtGui import QAction, QPixmap, QImage
-from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QListWidget, QFileDialog, QMessageBox, QSplitter, QScrollArea,
-    QComboBox, QSlider, QStatusBar, QProgressBar, QInputDialog)
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import (
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QListWidget, QFileDialog, QMessageBox, QSplitter, QComboBox, QSlider,
+    QStatusBar, QProgressBar, QInputDialog, QCheckBox, QGroupBox,
+    QFormLayout, QScrollArea, QGraphicsPixmapItem
+)
+from app.preview import ImagePreview
+from core.history import MapHistory
 from core.image_io import load_image
 from core.project import save_project, load_project
 from exporter.exporter import export_maps
 from workers.generation_worker import GenerationWorker
 
-class ImagePreview(QScrollArea):
-    def __init__(self):
-        super().__init__()
-        self.label = QLabel("Import a texture to begin")
-        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.label.setMinimumSize(320, 240)
-        self.label.setStyleSheet("color: #8993a2;")
-        self.setWidget(self.label)
-        self.setWidgetResizable(True)
-        self._pixmap = None
-    def set_array(self, array: np.ndarray):
-        arr = np.ascontiguousarray(array)
-        if arr.ndim == 2:
-            arr = np.repeat(arr[..., None], 3, axis=2)
-        if arr.shape[2] == 4:
-            fmt = QImage.Format.Format_RGBA8888
-        else:
-            arr, fmt = arr[..., :3], QImage.Format.Format_RGB888
-        h, w, c = arr.shape
-        self._pixmap = QPixmap.fromImage(QImage(arr.data, w, h, c*w, fmt).copy())
-        self._refresh()
-    def _refresh(self):
-        if self._pixmap:
-            self.label.setPixmap(self._pixmap.scaled(self.viewport().size(),
-                Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._refresh()
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("PBRForge — Material Creation Studio")
-        self.resize(1420, 900)
+        self.resize(1500, 940)
         self.source = None
         self.source_path = None
         self.maps: dict[str, np.ndarray] = {}
         self.current_map = "source"
         self._thread = self._worker = None
+        self.history = MapHistory(limit=20)
         self._build_ui()
         self._build_menu()
         self.setStatusBar(QStatusBar())
         self.statusBar().showMessage("Ready — import a texture to create a material")
+        self._update_history_actions()
 
     def _build_ui(self):
         root = QWidget()
@@ -63,8 +42,9 @@ class MainWindow(QMainWindow):
         self.map_list = QListWidget()
         self.map_list.addItems(["Source / Albedo", "Height", "Normal", "Roughness"])
         self.map_list.currentRowChanged.connect(self._select_map)
-        self.map_list.setMinimumWidth(170)
+        self.map_list.setMinimumWidth(155)
         splitter.addWidget(self.map_list)
+
         center = QWidget()
         center_layout = QVBoxLayout(center)
         toolbar = QHBoxLayout()
@@ -72,50 +52,88 @@ class MainWindow(QMainWindow):
         self.preview_title.setStyleSheet("font-size: 14pt; font-weight: 600;")
         toolbar.addWidget(self.preview_title)
         toolbar.addStretch()
-        fit = QPushButton("Fit to window")
-        fit.clicked.connect(self._refresh_preview)
+        self.channel_combo = QComboBox()
+        self.channel_combo.addItems(["RGB", "R", "G", "B", "Alpha"])
+        self.channel_combo.currentTextChanged.connect(self._refresh_preview)
+        toolbar.addWidget(QLabel("Channel"))
+        toolbar.addWidget(self.channel_combo)
+        self.compare_combo = QComboBox()
+        self.compare_combo.addItems(["Result", "Source", "Side by side"])
+        self.compare_combo.currentTextChanged.connect(self._refresh_preview)
+        toolbar.addWidget(QLabel("Compare"))
+        toolbar.addWidget(self.compare_combo)
+        self.tile_check = QCheckBox("3×3 tiling")
+        self.tile_check.toggled.connect(self._refresh_preview)
+        toolbar.addWidget(self.tile_check)
+        fit = QPushButton("Fit")
+        fit.clicked.connect(self._fit_preview)
         toolbar.addWidget(fit)
         center_layout.addLayout(toolbar)
-        self.preview = ImagePreview()
-        center_layout.addWidget(self.preview, 1)
+        self.preview = ImagePreview(center)
+        center_layout.addWidget(self.preview.view, 1)
         self.info_label = QLabel("No texture loaded")
         self.info_label.setObjectName("muted")
         center_layout.addWidget(self.info_label)
         splitter.addWidget(center)
+
         panel = QWidget()
-        panel.setMinimumWidth(260)
-        controls = QVBoxLayout(panel)
-        controls.addWidget(QLabel("Generation settings"))
-        self.method = QComboBox()
-        self.method.addItems(["luminance", "grayscale", "edges", "combined"])
-        controls.addWidget(QLabel("Height method"))
-        controls.addWidget(self.method)
-        self.strength = self._slider(1, 100, 40)
-        controls.addWidget(QLabel("Normal strength"))
-        controls.addWidget(self.strength)
-        self.contrast = self._slider(10, 300, 100)
-        controls.addWidget(QLabel("Contrast"))
-        controls.addWidget(self.contrast)
-        self.blur = self._slider(0, 100, 0)
-        controls.addWidget(QLabel("Blur radius"))
-        controls.addWidget(self.blur)
-        self.detail = self._slider(0, 200, 50)
-        controls.addWidget(QLabel("Detail"))
-        controls.addWidget(self.detail)
-        self.convention = QComboBox()
-        self.convention.addItems(["OpenGL (Y+)", "DirectX (Y−)"])
-        controls.addWidget(QLabel("Normal convention"))
-        controls.addWidget(self.convention)
-        for label, key in [("Generate Height", "height"), ("Generate Normal", "normal"),
-                           ("Generate Roughness", "roughness")]:
+        panel_layout = QVBoxLayout(panel)
+        panel_layout.addWidget(QLabel("Texture generation"))
+
+        height_group = QGroupBox("Height map")
+        height_form = QFormLayout(height_group)
+        self.height_method = QComboBox()
+        self.height_method.addItems(["luminance", "grayscale", "edges", "combined"])
+        height_form.addRow("Method", self.height_method)
+        self.height_contrast = self._add_slider(height_form, "Contrast", 0, 300, 100, 100)
+        self.height_brightness = self._add_slider(height_form, "Brightness", -100, 100, 0, 100)
+        self.height_detail = self._add_slider(height_form, "Detail", 0, 200, 0, 100)
+        self.height_blur = self._add_slider(height_form, "Blur", 0, 100, 0, 10)
+        self.height_invert = QCheckBox("Invert height")
+        height_form.addRow(self.height_invert)
+        panel_layout.addWidget(height_group)
+
+        normal_group = QGroupBox("Normal map")
+        normal_form = QFormLayout(normal_group)
+        self.normal_strength = self._add_slider(normal_form, "Strength", 1, 200, 40, 10)
+        self.normal_blur = self._add_slider(normal_form, "Pre-blur", 0, 100, 0, 10)
+        self.normal_convention = QComboBox()
+        self.normal_convention.addItems(["OpenGL (Y+)", "DirectX (Y−)"])
+        normal_form.addRow("Convention", self.normal_convention)
+        self.use_height = QCheckBox("Use generated Height map")
+        self.use_height.setChecked(True)
+        normal_form.addRow(self.use_height)
+        panel_layout.addWidget(normal_group)
+
+        rough_group = QGroupBox("Roughness map")
+        rough_form = QFormLayout(rough_group)
+        self.rough_method = QComboBox()
+        self.rough_method.addItems(["detail", "brightness", "local_contrast"])
+        rough_form.addRow("Method", self.rough_method)
+        self.rough_contrast = self._add_slider(rough_form, "Contrast", 0, 300, 100, 100)
+        self.rough_brightness = self._add_slider(rough_form, "Brightness", -100, 100, 0, 100)
+        self.rough_detail = self._add_slider(rough_form, "Detail", 0, 200, 50, 100)
+        self.rough_blur = self._add_slider(rough_form, "Blur", 0, 100, 0, 10)
+        self.rough_gamma = self._add_slider(rough_form, "Gamma", 10, 300, 100, 100)
+        self.rough_invert = QCheckBox("Invert roughness")
+        rough_form.addRow(self.rough_invert)
+        panel_layout.addWidget(rough_group)
+
+        for label, map_key in [("Generate Height", "height"), ("Generate Normal", "normal"),
+                               ("Generate Roughness", "roughness")]:
             button = QPushButton(label)
-            button.setMinimumHeight(38)
-            button.clicked.connect(lambda checked=False, k=key: self._generate(k))
-            controls.addWidget(button)
-        controls.addStretch()
-        splitter.addWidget(panel)
-        splitter.setSizes([190, 900, 300])
+            button.setMinimumHeight(36)
+            button.clicked.connect(lambda checked=False, key=map_key: self._generate(key))
+            panel_layout.addWidget(button)
+        panel_layout.addStretch()
+        panel_scroll = QScrollArea()
+        panel_scroll.setWidgetResizable(True)
+        panel_scroll.setWidget(panel)
+        panel_scroll.setMinimumWidth(310)
+        splitter.addWidget(panel_scroll)
+        splitter.setSizes([170, 900, 360])
         layout.addWidget(splitter, 1)
+
         bottom = QHBoxLayout()
         self.operation = QLabel("Idle")
         self.progress = QProgressBar()
@@ -128,25 +146,44 @@ class MainWindow(QMainWindow):
         layout.addLayout(bottom)
         self.setCentralWidget(root)
 
-    def _slider(self, low, high, value):
+    @staticmethod
+    def _add_slider(form, label, low, high, value, divisor):
+        wrapper = QWidget()
+        row = QHBoxLayout(wrapper)
+        row.setContentsMargins(0, 0, 0, 0)
         slider = QSlider(Qt.Orientation.Horizontal)
         slider.setRange(low, high)
         slider.setValue(value)
+        value_label = QLabel(f"{value / divisor:g}")
+        value_label.setMinimumWidth(38)
+        slider.valueChanged.connect(lambda v, out=value_label, div=divisor: out.setText(f"{v / div:g}"))
+        row.addWidget(slider, 1)
+        row.addWidget(value_label)
+        form.addRow(label, wrapper)
         return slider
 
     def _build_menu(self):
-        menu = self.menuBar().addMenu("File")
+        file_menu = self.menuBar().addMenu("File")
         for label, callback in [("Import Texture…", self._import_image),
                                 ("Open Project…", self._open_project),
                                 ("Save Project…", self._save_project),
                                 ("Export Material…", self._export)]:
             action = QAction(label, self)
             action.triggered.connect(callback)
-            menu.addAction(action)
-        menu.addSeparator()
+            file_menu.addAction(action)
+        file_menu.addSeparator()
         exit_action = QAction("Exit", self)
         exit_action.triggered.connect(self.close)
-        menu.addAction(exit_action)
+        file_menu.addAction(exit_action)
+        edit_menu = self.menuBar().addMenu("Edit")
+        self.undo_action = QAction("Undo", self)
+        self.undo_action.setShortcut(QKeySequence.StandardKey.Undo)
+        self.undo_action.triggered.connect(self._undo)
+        edit_menu.addAction(self.undo_action)
+        self.redo_action = QAction("Redo", self)
+        self.redo_action.setShortcut(QKeySequence.StandardKey.Redo)
+        self.redo_action.triggered.connect(self._redo)
+        edit_menu.addAction(self.redo_action)
 
     def _import_image(self):
         path, _ = QFileDialog.getOpenFileName(self, "Import source texture", "",
@@ -154,12 +191,13 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            self.source = load_image(path)
-            self.source_path = Path(path)
-            self.maps.clear()
+            image = load_image(path)
+            self.source, self.source_path, self.maps = image, Path(path), {}
+            self.history.reset(self.maps)
             self.map_list.setCurrentRow(0)
-            self._show_array(self.source, "Source / Albedo")
-            h, w = self.source.shape[:2]
+            self._update_history_actions()
+            self._refresh_preview()
+            h, w = image.shape[:2]
             self.info_label.setText(f"{w} × {h} px   •   {Path(path).stat().st_size / 1024:.1f} KB")
             self.statusBar().showMessage(f"Loaded {Path(path).name}")
         except Exception as exc:
@@ -167,27 +205,32 @@ class MainWindow(QMainWindow):
 
     def _select_map(self, row):
         keys = ["source", "height", "normal", "roughness"]
-        if row < 0:
+        if 0 <= row < len(keys):
+            self.current_map = keys[row]
+            self._refresh_preview()
+
+    def _refresh_preview(self, *_):
+        if self.source is None:
             return
-        key = keys[row]
-        self.current_map = key
-        if key == "source" and self.source is not None:
-            self._show_array(self.source, "Source / Albedo")
-        elif key in self.maps:
-            self._show_array(self.maps[key], key.title())
-        else:
-            self.preview.label.setPixmap(QPixmap())
-            self.preview.label.setText(f"{key.title()} has not been generated yet")
+        result = self.source if self.current_map == "source" else self.maps.get(self.current_map)
+        if result is None:
+            self.preview_title.setText(f"2D Texture Preview — {self.current_map.title()} (not generated)")
+            self.preview.scene.clear()
+            self.preview.item = None
+            self.info_label.setText(f"{self.current_map.title()} map has not been generated")
+            return
+        if self.preview.item is None:
+            self.preview.item = QGraphicsPixmapItem()
+            self.preview.scene.addItem(self.preview.item)
+        self.preview_title.setText(f"2D Texture Preview — {self.current_map.title()}")
+        comparison = self.compare_combo.currentText() if self.current_map != "source" else "Result"
+        self.preview.set_images(self.source, result, self.channel_combo.currentText(),
+                                comparison, self.tile_check.isChecked())
+        h, w = result.shape[:2]
+        self.info_label.setText(f"{w} × {h} px   •   {result.dtype}   •   {self.current_map.title()}")
 
-    def _show_array(self, array, title):
-        self.preview_title.setText(f"2D Texture Preview — {title}")
-        self.preview.set_array(array)
-
-    def _refresh_preview(self):
-        if self.current_map == "source" and self.source is not None:
-            self._show_array(self.source, "Source / Albedo")
-        elif self.current_map in self.maps:
-            self._show_array(self.maps[self.current_map], self.current_map.title())
+    def _fit_preview(self):
+        self.preview.fit()
 
     def _generate(self, map_name):
         if self.source is None:
@@ -195,19 +238,33 @@ class MainWindow(QMainWindow):
             return
         if self._thread is not None:
             return
-        blur = self.blur.value() / 10.0
-        contrast, detail = self.contrast.value() / 100.0, self.detail.value() / 100.0
-        params = {}
         if map_name == "height":
-            params = {"method": self.method.currentText(), "contrast": contrast,
-                      "detail": detail, "blur": blur}
+            params = {
+                "method": self.height_method.currentText(),
+                "contrast": self.height_contrast.value() / 100.0,
+                "brightness": self.height_brightness.value() / 100.0,
+                "detail": self.height_detail.value() / 100.0,
+                "blur": self.height_blur.value() / 10.0,
+                "invert": self.height_invert.isChecked(),
+            }
         elif map_name == "normal":
-            params = {"strength": self.strength.value() / 10.0, "blur": blur,
-                      "convention": "opengl" if self.convention.currentIndex() == 0 else "directx"}
-            if "height" in self.maps:
+            params = {
+                "strength": self.normal_strength.value() / 10.0,
+                "blur": self.normal_blur.value() / 10.0,
+                "convention": "opengl" if self.normal_convention.currentIndex() == 0 else "directx",
+            }
+            if self.use_height.isChecked() and "height" in self.maps:
                 params["height_map"] = self.maps["height"]
         else:
-            params = {"method": "detail", "contrast": contrast, "detail": detail, "blur": blur}
+            params = {
+                "method": self.rough_method.currentText(),
+                "contrast": self.rough_contrast.value() / 100.0,
+                "brightness": self.rough_brightness.value() / 100.0,
+                "detail": self.rough_detail.value() / 100.0,
+                "blur": self.rough_blur.value() / 10.0,
+                "gamma": self.rough_gamma.value() / 100.0,
+                "invert": self.rough_invert.isChecked(),
+            }
         self._thread = QThread(self)
         self._worker = GenerationWorker(self.source.copy(), map_name, params)
         self._worker.moveToThread(self._thread)
@@ -223,8 +280,10 @@ class MainWindow(QMainWindow):
 
     def _generation_done(self, name, result):
         self.maps[name] = result
+        self.history.record(self.maps)
+        self._update_history_actions()
         self.map_list.setCurrentRow({"height": 1, "normal": 2, "roughness": 3}[name])
-        self._show_array(result, name.title())
+        self._refresh_preview()
         self.operation.setText(f"{name.title()} generated")
         self.statusBar().showMessage(f"{name.title()} map generated successfully")
 
@@ -236,6 +295,26 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, 1)
         self.progress.setValue(1)
         self._worker = self._thread = None
+
+    def _restore_history(self, state):
+        self.maps = state
+        self._update_history_actions()
+        self._refresh_preview()
+        self.operation.setText("History state restored")
+        self.statusBar().showMessage("Texture map history restored")
+
+    def _undo(self):
+        if self.history.can_undo:
+            self._restore_history(self.history.undo())
+
+    def _redo(self):
+        if self.history.can_redo:
+            self._restore_history(self.history.redo())
+
+    def _update_history_actions(self):
+        if hasattr(self, "undo_action"):
+            self.undo_action.setEnabled(self.history.can_undo)
+            self.redo_action.setEnabled(self.history.can_redo)
 
     def _save_project(self):
         if self.source is None:
@@ -259,11 +338,14 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            self.source, self.maps, manifest = load_project(path)
+            source, maps, manifest = load_project(path)
+            self.source, self.maps = source, maps
             self.source_path = None
+            self.history.reset(self.maps)
+            self._update_history_actions()
             self.map_list.setCurrentRow(0)
-            self._show_array(self.source, "Source / Albedo")
-            h, w = self.source.shape[:2]
+            self._refresh_preview()
+            h, w = source.shape[:2]
             self.info_label.setText(f"{w} × {h} px   •   {manifest.get('name', 'Material')}")
             self.statusBar().showMessage(f"Opened project: {path}")
         except Exception as exc:
@@ -281,7 +363,7 @@ class MainWindow(QMainWindow):
             return
         try:
             files = export_maps(directory, name.strip(), self.source, self.maps,
-                                normal_convention=self.convention.currentText())
+                                normal_convention=self.normal_convention.currentText())
             QMessageBox.information(self, "Export complete",
                                     f"Exported {len(files)} files to:\n{directory}")
         except FileExistsError as exc:
@@ -291,7 +373,7 @@ class MainWindow(QMainWindow):
             if answer == QMessageBox.StandardButton.Yes:
                 try:
                     files = export_maps(directory, name.strip(), self.source, self.maps,
-                        normal_convention=self.convention.currentText(), overwrite=True)
+                        normal_convention=self.normal_convention.currentText(), overwrite=True)
                     QMessageBox.information(self, "Export complete", f"Exported {len(files)} files.")
                 except Exception as retry_exc:
                     QMessageBox.critical(self, "Export failed", str(retry_exc))
