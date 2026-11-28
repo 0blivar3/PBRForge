@@ -18,3 +18,20 @@ def test_preview_mesh_is_valid_triangle_stream(name):
 def test_unknown_preview_mesh_fails_clearly():
     with pytest.raises(ValueError, match="Unknown preview mesh"):
         create_mesh("teapot")
+
+
+def test_shader_sources_are_present_and_use_glsl_330():
+    from pathlib import Path
+    shader_dir = Path("preview/shaders")
+    vertex = (shader_dir / "pbr.vert").read_text(encoding="utf-8")
+    fragment = (shader_dir / "pbr.frag").read_text(encoding="utf-8")
+    assert vertex.startswith("#version 330 core")
+    assert fragment.startswith("#version 330 core")
+    assert "aTangent" in vertex and "vTBN" in vertex
+    assert "distributionGGX" in fragment and "fresnelSchlick" in fragment
+
+
+def test_preview_module_imports_with_declared_dependencies():
+    from preview.preview_3d import PBRGLView, PBRPreviewPanel
+    assert PBRGLView is not None
+    assert PBRPreviewPanel is not None
