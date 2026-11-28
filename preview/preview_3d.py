@@ -4,7 +4,6 @@ from pathlib import Path
 import ctypes
 import math
 import numpy as np
-from PIL import Image
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QSurfaceFormat
@@ -38,13 +37,13 @@ def _look_at(eye, target, up):
 
 class PBRGLView(QOpenGLWidget):
     def __init__(self, parent=None):
+        super().__init__(parent)
         fmt = QSurfaceFormat()
         fmt.setRenderableType(QSurfaceFormat.RenderableType.OpenGL)
         fmt.setVersion(3, 3)
         fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
         fmt.setDepthBufferSize(24)
-        self.setFormat(fmt) if hasattr(self, "setFormat") else None
-        super().__init__(parent)
+        self.setFormat(fmt)
         self.mesh_name = "sphere"
         self.maps = {}
         self.textures = {}
