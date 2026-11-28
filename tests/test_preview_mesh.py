@@ -35,3 +35,14 @@ def test_preview_module_imports_with_declared_dependencies():
     from preview.preview_3d import PBRGLView, PBRPreviewPanel
     assert PBRGLView is not None
     assert PBRPreviewPanel is not None
+
+
+
+def test_cube_triangles_face_outward():
+    mesh = create_mesh("cube").reshape(-1, 3, 11)
+    for triangle in mesh:
+        edge_a = triangle[1, :3] - triangle[0, :3]
+        edge_b = triangle[2, :3] - triangle[0, :3]
+        geometric = np.cross(edge_a, edge_b)
+        expected = triangle[:, 3:6].mean(axis=0)
+        assert np.dot(geometric, expected) > 0
