@@ -50,6 +50,7 @@ class PBRGLView(QOpenGLWidget):
         self.vao = self.vbo = self.program = None
         self.count = 0
         self.yaw, self.pitch, self.distance = 35.0, 18.0, 2.8
+        self.target = np.zeros(3, dtype=np.float32)
         self.last_pos = None
         self.tiling, self.normal_strength = 1.0, 1.0
         self.roughness, self.metallic, self.ao_intensity, self.opacity = .55, 0.0, 1.0, 1.0
@@ -164,10 +165,11 @@ class PBRGLView(QOpenGLWidget):
             return
         aspect=max(1,self.width())/max(1,self.height())
         yaw,pitch=math.radians(self.yaw),math.radians(self.pitch)
-        eye=np.array([self.distance*math.cos(pitch)*math.sin(yaw),
-                      self.distance*math.sin(pitch),
-                      self.distance*math.cos(pitch)*math.cos(yaw)],dtype=np.float32)
-        view=_look_at(eye,np.zeros(3,dtype=np.float32),np.array([0,1,0],dtype=np.float32))
+        offset=np.array([self.distance*math.cos(pitch)*math.sin(yaw),
+                         self.distance*math.sin(pitch),
+                         self.distance*math.cos(pitch)*math.cos(yaw)],dtype=np.float32)
+        eye=self.target+offset
+        view=_look_at(eye,self.target,np.array([0,1,0],dtype=np.float32))
         projection=_perspective(45,aspect,.05,100)
         model=np.eye(4,dtype=np.float32)
         GL.glUseProgram(self.program)
@@ -221,6 +223,7 @@ class PBRGLView(QOpenGLWidget):
         self.update()
     def reset_camera(self):
         self.yaw,self.pitch,self.distance=35.0,18.0,2.8
+        self.target=np.zeros(3,dtype=np.float32)
         self.update()
     def cleanup(self):
         if not self.isValid():return
