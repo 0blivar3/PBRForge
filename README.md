@@ -2,19 +2,22 @@
 
 **PBRForge** is an open-source desktop tool for authoring game-ready PBR texture sets.
 
-## First milestone — working MVP
+## Current milestone — texture editor expansion
 
 - Import PNG, JPEG, BMP, TIFF, TGA and WebP source textures.
-- Procedural Height generation: luminance, grayscale, edge and combined modes.
-- Tangent-space Normal Map generation from source-derived or generated height.
-- OpenGL (Y+) and DirectX (Y−) normal-map conventions.
-- Procedural Roughness estimation with brightness, detail and local-contrast methods in the generator API.
-- 2D texture preview.
+- Procedural Height generation: luminance, grayscale, edge and combined modes, with contrast, brightness, detail, blur and inversion controls.
+- Tangent-space Normal Map generation with strength, pre-blur and OpenGL (Y+) / DirectX (Y−) conventions. A generated Height map can be used as the normal source.
+- Procedural Roughness estimation: detail, brightness and local-contrast methods, with contrast, brightness, detail, blur, gamma and inversion controls.
+- Interactive 2D preview with mouse-wheel zoom, drag-to-pan and fit-to-window.
+- RGB, Red, Green, Blue and Alpha channel inspection.
+- Source / Result / Side-by-side comparison.
+- 3×3 texture tiling preview.
+- Undo / Redo history for generated texture-map states (bounded history).
 - Portable .pbrforge project archives.
 - PNG, TGA and TIFF texture export with a MaterialInfo.json manifest.
 - Background generation worker to keep image processing off the GUI thread.
 
-> Procedural Roughness is an editable estimate, not physically measured material data. Review and adjust generated maps artistically.
+> Procedural Height and Roughness are estimates derived from the input image, not physically measured material data. Review and adjust generated maps artistically.
 
 ## Requirements
 
@@ -26,7 +29,7 @@
 ```bash
 python -m venv .venv
 # Windows:
-.venv\Scripts\activate
+.venv\\Scripts\\activate
 # macOS / Linux:
 source .venv/bin/activate
 python -m pip install --upgrade pip
@@ -49,4 +52,4 @@ A .pbrforge file is a ZIP archive containing a versioned JSON manifest and PNG t
 
 ## Roadmap
 
-This is the first implementation milestone, not a claim that all long-term features are complete. Metallic/AO/Opacity generation, painting, undo/redo, interactive 3D PBR preview, channel packing, seamless tools, batch processing and engine profiles are planned for subsequent milestones.
+Interactive 3D PBR preview, Metallic/AO/Opacity generation, painting, channel packing, seamless tools, batch processing and engine profiles remain future milestones.
