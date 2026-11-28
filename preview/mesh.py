@@ -33,6 +33,16 @@ def _finish(vertices, indices):
             tangent = (e1 * duv2[1] - e2 * duv1[1]) / det
             tangents[[i0, i1, i2]] += tangent
     lengths = np.linalg.norm(tangents, axis=1, keepdims=True)
+    missing = lengths[:, 0] < 1e-8
+    if np.any(missing):
+        normals = normal[missing]
+        reference = np.zeros_like(normals)
+        reference[np.abs(normals[:, 2]) < 0.9, 2] = 1.0
+        reference[np.abs(normals[:, 2]) >= 0.9, 0] = 1.0
+        fallback = np.cross(reference, normals)
+        fallback /= np.maximum(np.linalg.norm(fallback, axis=1, keepdims=True), 1e-8)
+        tangents[missing] = fallback
+    lengths = np.linalg.norm(tangents, axis=1, keepdims=True)
     tangents /= np.maximum(lengths, 1e-8)
     # Flatten indexed triangles so every vertex has a valid tangent basis.
     packed = np.concatenate((vertices, tangents), axis=1)
