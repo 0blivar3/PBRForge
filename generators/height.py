@@ -64,8 +64,9 @@ def generate_height(source: np.ndarray, method: str = "luminance", contrast: flo
         result = gray.copy()
     else:
         raise ValueError(f"Unknown height method: {method}")
+    contrast, brightness, detail, blur = map(float, (contrast, brightness, detail, blur))
     values = (contrast, brightness, detail, blur)
-    if not all(np.isfinite(float(v)) for v in values) or contrast < 0 or blur < 0:
+    if not all(np.isfinite(v) for v in values) or contrast < 0 or blur < 0:
         raise ValueError("Height parameters must be finite; contrast and blur must be non-negative")
     if blur > 0:
         result = _blur(result, blur)
