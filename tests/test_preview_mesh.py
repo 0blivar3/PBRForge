@@ -46,3 +46,16 @@ def test_cube_triangles_face_outward():
         geometric = np.cross(edge_a, edge_b)
         expected = triangle[:, 3:6].mean(axis=0)
         assert np.dot(geometric, expected) > 0
+
+
+def test_cylinder_has_closed_caps():
+    mesh = create_mesh("cylinder")
+    normals = mesh[:, 3:6]
+    assert np.any(np.all(normals == np.array([0, 1, 0]), axis=1))
+    assert np.any(np.all(normals == np.array([0, -1, 0]), axis=1))
+
+
+def test_texture_conversion_rejects_two_channel_data():
+    from preview.preview_3d import PBRGLView
+    with pytest.raises(ValueError, match="Expected grayscale"):
+        PBRGLView._as_rgba(np.zeros((4, 4, 2), dtype=np.uint8))
