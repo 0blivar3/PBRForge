@@ -24,6 +24,7 @@ def _surface(rows: int, columns: int, point):
 def _finish(vertices, indices):
     pos, normal, uv = vertices[:, :3], vertices[:, 3:6], vertices[:, 6:8]
     tangents = np.zeros_like(pos)
+    bitangents = np.zeros_like(pos)
     tri = indices.reshape(-1, 3)
     for i0, i1, i2 in tri:
         e1, e2 = pos[i1] - pos[i0], pos[i2] - pos[i0]
@@ -31,7 +32,10 @@ def _finish(vertices, indices):
         det = duv1[0] * duv2[1] - duv1[1] * duv2[0]
         if abs(float(det)) > 1e-8:
             tangent = (e1 * duv2[1] - e2 * duv1[1]) / det
+            bitangent = (e2 * duv1[0] - e1 * duv2[0]) / det
             tangents[[i0, i1, i2]] += tangent
+            bitangents[[i0, i1, i2]] += bitangent
+    tangents -= normal * np.sum(tangents * normal, axis=1, keepdims=True)
     lengths = np.linalg.norm(tangents, axis=1, keepdims=True)
     missing = lengths[:, 0] < 1e-8
     if np.any(missing):
@@ -44,8 +48,12 @@ def _finish(vertices, indices):
         tangents[missing] = fallback
     lengths = np.linalg.norm(tangents, axis=1, keepdims=True)
     tangents /= np.maximum(lengths, 1e-8)
-    # Flatten indexed triangles so every vertex has a valid tangent basis.
-    packed = np.concatenate((vertices, tangents), axis=1)
+    handedness = np.ones((len(vertices), 1), dtype=np.float32)
+    valid_bitangent = np.linalg.norm(bitangents, axis=1) > 1e-8
+    orientation = np.sum(np.cross(normal, tangents) * bitangents, axis=1)
+    handedness[valid_bitangent & (orientation < 0.0), 0] = -1.0
+    # Tangent is a vec4: xyz is direction and w stores UV-space handedness.
+    packed = np.concatenate((vertices, tangents, handedness), axis=1)
     return np.ascontiguousarray(packed[indices], dtype=np.float32)
 
 
