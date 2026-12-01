@@ -71,8 +71,9 @@ class PBRGLView(QOpenGLWidget):
         changed = signature != self._texture_signature
         self.maps = new_maps
         self._texture_signature = signature
-        if changed and self.isValid():
+        if changed and self.isValid() and self.program is not None:
             try:
+                self.gl_error = ""
                 self.makeCurrent()
                 self._upload_textures()
             except Exception as exc:
@@ -86,8 +87,9 @@ class PBRGLView(QOpenGLWidget):
 
     def set_mesh(self, name):
         self.mesh_name = name.lower()
-        if self.isValid():
+        if self.isValid() and self.program is not None:
             try:
+                self.gl_error = ""
                 self.makeCurrent()
                 self._upload_mesh()
             except Exception as exc:
@@ -100,6 +102,7 @@ class PBRGLView(QOpenGLWidget):
         self.update()
 
     def initializeGL(self):
+        self.gl_error = ""
         try:
             if self.context() is not None:
                 self.context().aboutToBeDestroyed.connect(self.cleanup)
