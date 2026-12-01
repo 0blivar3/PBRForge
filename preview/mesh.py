@@ -66,6 +66,30 @@ def create_mesh(name: str, segments: int = 48) -> np.ndarray:
             return ((.5 * math.cos(a), v - .5, .5 * math.sin(a)),
                     (math.cos(a), 0, math.sin(a)))
         verts, idx = _surface(2, n, cylinder)
+        cap_vertices, cap_indices = [verts], [idx]
+        for top in (False, True):
+            normal = (0.0, 1.0, 0.0) if top else (0.0, -1.0, 0.0)
+            y = 0.5 if top else -0.5
+            base = sum(len(part) for part in cap_vertices)
+            cap_vertices.append(np.asarray([
+                (0.0, y, 0.0, *normal, 0.5, 0.5),
+                *[
+                    (0.5 * math.cos(i * 2 * math.pi / n), y,
+                     0.5 * math.sin(i * 2 * math.pi / n), *normal,
+                     0.5 + 0.5 * math.cos(i * 2 * math.pi / n),
+                     0.5 + 0.5 * math.sin(i * 2 * math.pi / n))
+                    for i in range(n)
+                ]
+            ], dtype=np.float32))
+            for i in range(n):
+                current = base + 1 + i
+                following = base + 1 + ((i + 1) % n)
+                if top:
+                    cap_indices.append(np.asarray((base, following, current), dtype=np.uint32))
+                else:
+                    cap_indices.append(np.asarray((base, current, following), dtype=np.uint32))
+        verts = np.concatenate(cap_vertices, axis=0)
+        idx = np.concatenate(cap_indices, axis=0)
     elif name == "torus":
         def torus(u, v):
             a, b = u * 2 * math.pi, v * 2 * math.pi
