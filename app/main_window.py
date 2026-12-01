@@ -476,8 +476,9 @@ class MainWindow(QMainWindow):
 
     def _update_history_actions(self):
         if hasattr(self, "undo_action"):
-            self.undo_action.setEnabled(self.history.can_undo)
-            self.redo_action.setEnabled(self.history.can_redo)
+            idle = self._thread is None
+            self.undo_action.setEnabled(idle and self.history.can_undo)
+            self.redo_action.setEnabled(idle and self.history.can_redo)
 
     def _save_project(self):
         if self.source is None:
