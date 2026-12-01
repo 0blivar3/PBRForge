@@ -225,7 +225,8 @@ class MainWindow(QMainWindow):
             self._sync_3d_preview()
 
     def _sync_3d_preview(self):
-        self.preview_3d.set_material(self.maps, self.source)
+        convention = "directx" if self.normal_convention.currentIndex() == 1 else "opengl"
+        self.preview_3d.set_material(self.maps, self.source, convention)
 
     def _refresh_preview(self, *_):
         self._sync_3d_preview()
