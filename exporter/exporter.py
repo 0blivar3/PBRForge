@@ -21,6 +21,11 @@ def export_maps(directory: str | Path, material_name: str, source: np.ndarray,
     if not isinstance(material_name, str) or not _SAFE_NAME.fullmatch(material_name.strip()):
         raise ValueError("Material name must be 1–80 safe characters and cannot contain path separators")
     material_name = material_name.strip()
+    if material_name.endswith((".", " ")) or material_name.split(".")[0].upper() in {
+        "CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10))
+    }:
+        raise ValueError("Material name is not valid on Windows filesystems")
     ext = extension.lower().lstrip(".")
     if ext not in ("png", "tga", "tif", "tiff"):
         raise ValueError("Export format must be PNG, TGA or TIFF")
@@ -28,15 +33,22 @@ def export_maps(directory: str | Path, material_name: str, source: np.ndarray,
     if convention not in ("opengl", "directx", "gl", "dx", "y+", "y-"):
         raise ValueError("Normal convention must be OpenGL or DirectX")
     payload = {"albedo": source}
+    seen_names = {"albedo"}
     for key, array in maps.items():
-        if not isinstance(key, str) or not _SAFE_MAP.fullmatch(key) or key == "albedo":
-            raise ValueError(f"Invalid or reserved texture map name: {key!r}")
+        if (not isinstance(key, str) or not _SAFE_MAP.fullmatch(key)
+                or key.casefold() in seen_names):
+            raise ValueError(f"Invalid or duplicate texture map name: {key!r}")
+        seen_names.add(key.casefold())
         payload[key] = array
     outputs = [directory / f"{material_name}_{key.title()}.{ext}" for key in payload]
+    if len({path.name.casefold() for path in outputs}) != len(outputs):
+        raise ValueError("Texture map names collide on case-insensitive filesystems")
     metadata_path = directory / "MaterialInfo.json"
     destinations = [*outputs, metadata_path]
     directory.mkdir(parents=True, exist_ok=True)
     conflicts = [path for path in destinations if path.exists()]
+    if any(path.exists() and not path.is_file() for path in destinations):
+        raise IsADirectoryError("An export destination exists but is not a regular file")
     if conflicts and not overwrite:
         raise FileExistsError("Existing files: " + ", ".join(path.name for path in conflicts))
 
