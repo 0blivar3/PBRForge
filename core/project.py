@@ -31,6 +31,8 @@ def _encode_png(array: np.ndarray) -> bytes:
         raise ValueError(f"Unsupported project texture shape: {arr.shape}")
     if not np.issubdtype(arr.dtype, np.number) or not np.isfinite(arr).all():
         raise ValueError("Project textures must contain finite numeric values")
+    if np.issubdtype(arr.dtype, np.integer) and arr.dtype.itemsize == 2:
+        arr = arr.astype(np.uint16)
     if arr.dtype == np.uint16 and arr.ndim == 2:
         pass  # Keep 16-bit grayscale height/displacement data lossless in PNG.
     else:
@@ -121,8 +123,11 @@ def load_project(path: str | Path) -> tuple[np.ndarray, dict[str, np.ndarray], d
                 if image.width <= 0 or image.height <= 0 or image.width * image.height > MAX_TEXTURE_PIXELS:
                     raise ValueError(f"Project texture {key!r} has invalid dimensions")
                 image.load()
-                if image.mode in ("I;16", "I;16L", "I;16B"):
-                    arrays[key] = np.asarray(image).astype(np.uint16, copy=True)
+                decoded = np.asarray(image)
+                if image.mode in ("I;16", "I;16L", "I;16B") or (
+                    image.mode == "I" and decoded.size and int(decoded.max()) > 255
+                ):
+                    arrays[key] = decoded.astype(np.uint16, copy=True)
                 elif image.mode in ("L", "RGB", "RGBA"):
                     arrays[key] = np.asarray(image).copy()
                 else:
