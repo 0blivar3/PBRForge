@@ -108,6 +108,7 @@ class MainWindow(QMainWindow):
         self.normal_blur = self._add_slider(normal_form, "Pre-blur", 0, 100, 0, 10)
         self.normal_convention = QComboBox()
         self.normal_convention.addItems(["OpenGL (Y+)", "DirectX (Y−)"])
+        self.normal_convention.currentIndexChanged.connect(lambda _index: self._sync_3d_preview())
         normal_form.addRow("Convention", self.normal_convention)
         self.use_height = QCheckBox("Use generated Height map")
         self.use_height.setChecked(True)
