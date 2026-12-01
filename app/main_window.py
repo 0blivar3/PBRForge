@@ -203,14 +203,16 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            image = load_image(path)
-            self.source, self.source_path, self.maps = image, Path(path), {}
+            source_path = Path(path)
+            file_size = source_path.stat().st_size
+            image = load_image(source_path)
+            self.source, self.source_path, self.maps = image, source_path, {}
             self.history.reset(self.maps)
             self.map_list.setCurrentRow(0)
             self._update_history_actions()
             self._refresh_preview()
             h, w = image.shape[:2]
-            self.info_label.setText(f"{w} × {h} px   •   {Path(path).stat().st_size / 1024:.1f} KB")
+            self.info_label.setText(f"{w} × {h} px   •   {file_size / 1024:.1f} KB")
             self.statusBar().showMessage(f"Loaded {Path(path).name}")
         except Exception as exc:
             QMessageBox.critical(self, "Import failed", str(exc))
