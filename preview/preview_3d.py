@@ -53,6 +53,7 @@ class PBRGLView(QOpenGLWidget):
         self.target = np.zeros(3, dtype=np.float32)
         self.last_pos = None
         self.tiling, self.normal_strength = 1.0, 1.0
+        self.normal_y_sign = 1.0
         self.roughness, self.metallic, self.ao_intensity, self.opacity = .55, 0.0, 1.0, 1.0
         self.light_intensity, self.display_mode = 3.0, 0
         self.gl_error = ""
@@ -96,6 +97,8 @@ class PBRGLView(QOpenGLWidget):
             GL.glEnable(GL.GL_DEPTH_TEST)
             GL.glEnable(GL.GL_CULL_FACE)
             GL.glCullFace(GL.GL_BACK)
+            GL.glEnable(GL.GL_BLEND)
+            GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
             vertex = (SHADER_DIR / "pbr.vert").read_text(encoding="utf-8")
             fragment = (SHADER_DIR / "pbr.frag").read_text(encoding="utf-8")
             self.program = shaders.compileProgram(shaders.compileShader(vertex, GL.GL_VERTEX_SHADER),
@@ -158,7 +161,8 @@ class PBRGLView(QOpenGLWidget):
             tex = GL.glGenTextures(1)
             GL.glBindTexture(GL.GL_TEXTURE_2D,tex)
             GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT,1)
-            GL.glTexImage2D(GL.GL_TEXTURE_2D,0,GL.GL_RGBA8,w,h,0,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE,rgba)
+            internal_format = GL.GL_SRGB8_ALPHA8 if key == "albedo" else GL.GL_RGBA8
+            GL.glTexImage2D(GL.GL_TEXTURE_2D,0,internal_format,w,h,0,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE,rgba)
             GL.glGenerateMipmap(GL.GL_TEXTURE_2D)
             GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MIN_FILTER,GL.GL_LINEAR_MIPMAP_LINEAR)
             GL.glTexParameteri(GL.GL_TEXTURE_2D,GL.GL_TEXTURE_MAG_FILTER,GL.GL_LINEAR)
@@ -201,6 +205,7 @@ class PBRGLView(QOpenGLWidget):
         self._uniform("uAmbientColor",(.16,.17,.20))
         self._uniform("uTiling",self.tiling)
         self._uniform("uNormalStrength",self.normal_strength)
+        self._uniform("uNormalYSign",self.normal_y_sign)
         self._uniform("uRoughnessValue",self.roughness)
         self._uniform("uMetallicValue",self.metallic)
         self._uniform("uAOIntensity",self.ao_intensity)
@@ -310,7 +315,8 @@ class PBRPreviewPanel(QWidget):
         setattr(self.view,name,float(value));self.view.update()
     def _mode_changed(self,index):
         self.view.display_mode=index;self.view.update()
-    def set_material(self,maps,albedo=None):
+    def set_material(self,maps,albedo=None,normal_convention="opengl"):
+        self.view.normal_y_sign = -1.0 if str(normal_convention).lower() in ("directx","dx","y-") else 1.0
         self.view.set_material(maps,albedo)
     def closeEvent(self,event):
         self.view.cleanup()
