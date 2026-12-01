@@ -333,11 +333,104 @@ class MainWindow(QMainWindow):
         self._worker = self._thread = None
         self._set_generation_busy(False)
 
+    def _collect_settings(self) -> dict:
+        return {
+            "height": {
+                "method": self.height_method.currentText(),
+                "contrast": self.height_contrast.value(),
+                "brightness": self.height_brightness.value(),
+                "detail": self.height_detail.value(),
+                "blur": self.height_blur.value(),
+                "invert": self.height_invert.isChecked(),
+            },
+            "normal": {
+                "strength": self.normal_strength.value(),
+                "blur": self.normal_blur.value(),
+                "convention": self.normal_convention.currentIndex(),
+                "use_height": self.use_height.isChecked(),
+            },
+            "roughness": {
+                "method": self.rough_method.currentText(),
+                "contrast": self.rough_contrast.value(),
+                "brightness": self.rough_brightness.value(),
+                "detail": self.rough_detail.value(),
+                "blur": self.rough_blur.value(),
+                "gamma": self.rough_gamma.value(),
+                "invert": self.rough_invert.isChecked(),
+            },
+            "preview": {
+                "mesh": self.preview_3d.mesh_combo.currentText(),
+                "mode": self.preview_3d.mode_combo.currentIndex(),
+                "tiling": self.preview_3d.tiling.value(),
+                "normal": self.preview_3d.normal.value(),
+                "roughness": self.preview_3d.rough.value(),
+                "metallic": self.preview_3d.metal.value(),
+                "light": self.preview_3d.light.value(),
+            },
+        }
+
+    def _apply_settings(self, settings: dict) -> None:
+        if not isinstance(settings, dict):
+            return
+
+        def apply_group(name, combos, sliders, checks):
+            group = settings.get(name, {})
+            if not isinstance(group, dict):
+                return
+            for key, widget in combos.items():
+                value = group.get(key)
+                if isinstance(value, str):
+                    index = widget.findText(value)
+                    if index >= 0:
+                        widget.setCurrentIndex(index)
+                elif isinstance(value, int) and not isinstance(value, bool):
+                    if 0 <= value < widget.count():
+                        widget.setCurrentIndex(value)
+            for key, widget in sliders.items():
+                value = group.get(key)
+                if isinstance(value, (int, float)) and np.isfinite(value):
+                    widget.setValue(int(value))
+            for key, widget in checks.items():
+                value = group.get(key)
+                if isinstance(value, bool):
+                    widget.setChecked(value)
+
+        apply_group("height", {"method": self.height_method}, {
+            "contrast": self.height_contrast, "brightness": self.height_brightness,
+            "detail": self.height_detail, "blur": self.height_blur,
+        }, {"invert": self.height_invert})
+        apply_group("normal", {"convention": self.normal_convention}, {
+            "strength": self.normal_strength, "blur": self.normal_blur,
+        }, {"use_height": self.use_height})
+        apply_group("roughness", {"method": self.rough_method}, {
+            "contrast": self.rough_contrast, "brightness": self.rough_brightness,
+            "detail": self.rough_detail, "blur": self.rough_blur, "gamma": self.rough_gamma,
+        }, {"invert": self.rough_invert})
+        preview = settings.get("preview", {})
+        if isinstance(preview, dict):
+            mesh = preview.get("mesh")
+            if isinstance(mesh, str):
+                index = self.preview_3d.mesh_combo.findText(mesh)
+                if index >= 0:
+                    self.preview_3d.mesh_combo.setCurrentIndex(index)
+            mode = preview.get("mode")
+            if isinstance(mode, int) and 0 <= mode < self.preview_3d.mode_combo.count():
+                self.preview_3d.mode_combo.setCurrentIndex(mode)
+            for key, slider in (
+                ("tiling", self.preview_3d.tiling), ("normal", self.preview_3d.normal),
+                ("roughness", self.preview_3d.rough), ("metallic", self.preview_3d.metal),
+                ("light", self.preview_3d.light),
+            ):
+                value = preview.get(key)
+                if isinstance(value, (int, float)) and np.isfinite(value):
+                    slider.setValue(int(value))
+
     def closeEvent(self, event):
         self._closing = True
         if self._thread is not None and self._thread.isRunning():
             self._thread.quit()
             self._thread.wait()
+        self.preview_3d.view.cleanup()
         event.accept()
 
     def _restore_history(self, state):
@@ -371,7 +464,8 @@ class MainWindow(QMainWindow):
         if not path.lower().endswith(".pbrforge"):
             path += ".pbrforge"
         try:
-            save_project(path, self.source, self.maps, Path(path).stem)
+            save_project(path, self.source, self.maps, Path(path).stem,
+                         settings=self._collect_settings())
             self.statusBar().showMessage(f"Project saved: {path}")
         except Exception as exc:
             QMessageBox.critical(self, "Save failed", str(exc))
@@ -384,6 +478,7 @@ class MainWindow(QMainWindow):
         try:
             source, maps, manifest = load_project(path)
             self.source, self.maps = source, maps
+            self._apply_settings(manifest.get("settings", {}))
             self.source_path = None
             self.history.reset(self.maps)
             self._update_history_actions()
