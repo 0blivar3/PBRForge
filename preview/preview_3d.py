@@ -293,16 +293,28 @@ class PBRGLView(QOpenGLWidget):
         self.target=np.zeros(3,dtype=np.float32)
         self.update()
     def cleanup(self):
-        if not self.isValid():return
-        self.makeCurrent()
-        for tex in self.textures.values(): GL.glDeleteTextures([tex])
-        self.textures.clear()
-        if self.vbo: GL.glDeleteBuffers(1,[self.vbo])
-        if self.vao: GL.glDeleteVertexArrays(1,[self.vao])
-        if self.program:
-            GL.glDeleteProgram(self.program)
-        self.vbo = self.vao = self.program = None
-        self.doneCurrent()
+        if not self.isValid():
+            return
+        try:
+            self.makeCurrent()
+            for texture in self.textures.values():
+                GL.glDeleteTextures([texture])
+            self.textures.clear()
+            if self.vbo:
+                GL.glDeleteBuffers(1, [self.vbo])
+            if self.vao:
+                GL.glDeleteVertexArrays(1, [self.vao])
+            if self.program:
+                GL.glDeleteProgram(self.program)
+        except Exception as exc:
+            self.gl_error = str(exc)
+        finally:
+            self.textures.clear()
+            self.vbo = self.vao = self.program = None
+            try:
+                self.doneCurrent()
+            except Exception:
+                pass
 
 
 class PBRPreviewPanel(QWidget):
