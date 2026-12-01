@@ -68,3 +68,20 @@ def test_plane_tangent_space_preserves_uv_handedness():
     normal = mesh[0, 3:6]
     bitangent = np.cross(normal, tangent) * handedness
     assert np.dot(bitangent, np.array([0.0, 0.0, 1.0])) > 0.99
+
+
+@pytest.mark.parametrize("name", ["plane", "cube", "sphere", "cylinder", "torus"])
+def test_tangent_frames_are_orthonormal_and_consistent(name):
+    mesh = create_mesh(name)
+    normals = mesh[:, 3:6]
+    tangents = mesh[:, 8:11]
+    handedness = mesh[:, 11]
+    assert np.allclose(np.sum(normals * tangents, axis=1), 0.0, atol=1e-4)
+    assert np.allclose(np.linalg.norm(tangents, axis=1), 1.0, atol=1e-4)
+    assert np.all(np.isin(handedness, (-1.0, 1.0)))
+    triangles = mesh.reshape(-1, 3, 12)
+    for triangle in triangles:
+        geometric = np.cross(triangle[1, :3] - triangle[0, :3],
+                              triangle[2, :3] - triangle[0, :3])
+        expected = triangle[:, 3:6].mean(axis=0)
+        assert np.dot(geometric, expected) >= -1e-5
