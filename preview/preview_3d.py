@@ -145,7 +145,9 @@ class PBRGLView(QOpenGLWidget):
             raise ValueError(f"Expected grayscale, RGB or RGBA texture; got {arr.shape}")
         if not np.issubdtype(arr.dtype, np.number) or not np.isfinite(arr).all():
             raise ValueError("Material texture contains invalid numeric values")
-        if np.issubdtype(arr.dtype, np.floating) and (arr.size == 0 or float(arr.max()) <= 1.0):
+        if arr.dtype == np.uint16:
+            arr = np.rint(arr.astype(np.float32) / 257.0)
+        elif np.issubdtype(arr.dtype, np.floating) and (arr.size == 0 or float(arr.max()) <= 1.0):
             arr = np.clip(arr, 0.0, 1.0) * 255.0
         if arr.shape[2] == 1:
             arr = np.repeat(arr, 3, axis=2)
