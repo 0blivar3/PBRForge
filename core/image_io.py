@@ -40,8 +40,11 @@ def to_gray(image: np.ndarray) -> np.ndarray:
         raise ValueError(f"Expected grayscale, RGB or RGBA image; got shape {arr.shape}")
     if not np.issubdtype(arr.dtype, np.number) or not np.isfinite(arr).all():
         raise ValueError("Image must contain finite numeric values")
+    is_16bit = arr.dtype == np.uint16 or (
+        np.issubdtype(arr.dtype, np.integer) and arr.size > 0 and int(arr.max()) > 255
+    )
     scale = 1.0 if np.issubdtype(arr.dtype, np.floating) and (arr.size == 0 or float(arr.max()) <= 1.0) else (
-        65535.0 if arr.dtype == np.uint16 else 255.0
+        65535.0 if is_16bit else 255.0
     )
     if arr.ndim == 2 or arr.shape[2] == 1:
         plane = arr if arr.ndim == 2 else arr[..., 0]
