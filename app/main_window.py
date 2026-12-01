@@ -333,7 +333,7 @@ class MainWindow(QMainWindow):
 
     def _cleanup_worker(self):
         self.progress.setRange(0, 1)
-        self.progress.setValue(1)
+        self.progress.setValue(0)
         self._worker = self._thread = None
         self._set_generation_busy(False)
 
