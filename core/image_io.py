@@ -20,7 +20,8 @@ def load_image(path: str | Path) -> np.ndarray:
         image = ImageOps.exif_transpose(image)
         # Preserve grayscale precision until the final conversion to the app's 8-bit pipeline.
         if image.mode not in ("RGB", "RGBA", "L", "I", "I;16", "I;16L", "I;16B"):
-            image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
+            has_alpha = "A" in image.getbands() or "transparency" in image.info
+            image = image.convert("RGBA" if has_alpha else "RGB")
         arr = np.asarray(image).copy()
     if arr.ndim == 2 and np.issubdtype(arr.dtype, np.integer) and (
         arr.dtype.itemsize == 2 or (arr.dtype.itemsize >= 4 and arr.size and int(arr.max()) > 255)
