@@ -19,13 +19,14 @@ def load_image(path: str | Path) -> np.ndarray:
             raise ValueError(f"Image dimensions are invalid or exceed {MAX_IMAGE_PIXELS:,} pixels")
         image = ImageOps.exif_transpose(image)
         # Preserve grayscale precision until the final conversion to the app's 8-bit pipeline.
-        if image.mode not in ("RGB", "RGBA", "L", "I;16", "I;16L", "I;16B"):
+        if image.mode not in ("RGB", "RGBA", "L", "I", "I;16", "I;16L", "I;16B"):
             image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
         arr = np.asarray(image).copy()
+    if arr.ndim == 2 and arr.dtype in (np.uint16, np.int32):
+        # Keep 16-bit grayscale source data intact for height/displacement workflows.
+        return np.ascontiguousarray(np.clip(arr, 0, 65535).astype(np.uint16))
     if arr.ndim == 2:
         arr = np.repeat(arr[..., None], 3, axis=2)
-    if arr.dtype == np.uint16:
-        arr = np.rint(arr.astype(np.float32) / 257.0).astype(np.uint8)
     elif arr.dtype != np.uint8:
         arr = np.clip(arr, 0, 255).astype(np.uint8)
     if arr.ndim != 3 or arr.shape[2] not in (3, 4):
@@ -57,8 +58,13 @@ def save_image(path: str | Path, image: np.ndarray) -> None:
         raise ValueError(f"Unsupported image shape for export: {arr.shape}")
     if not np.issubdtype(arr.dtype, np.number) or not np.isfinite(arr).all():
         raise ValueError("Image contains invalid numeric values")
+    if arr.dtype == np.uint16 and arr.ndim == 2 and path.suffix.lower() in (".png", ".tif", ".tiff"):
+        Image.fromarray(arr).save(path)
+        return
     if arr.dtype != np.uint8:
-        if np.issubdtype(arr.dtype, np.floating) and (arr.size == 0 or float(arr.max()) <= 1.0):
+        if arr.dtype == np.uint16:
+            arr = np.rint(arr.astype(np.float32) / 257.0)
+        elif np.issubdtype(arr.dtype, np.floating) and (arr.size == 0 or float(arr.max()) <= 1.0):
             arr = np.clip(arr, 0.0, 1.0) * 255.0
         arr = np.clip(arr, 0, 255).round().astype(np.uint8)
     if arr.ndim == 3 and arr.shape[2] == 1:
