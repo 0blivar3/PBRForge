@@ -58,8 +58,7 @@ class ImagePreview:
         scale = min(1.0, limit / max(h, w))
         if scale < 1.0:
             size = (max(1, round(w * scale)), max(1, round(h * scale)))
-            mode = "L" if arr.ndim == 2 else ("RGBA" if arr.shape[2] == 4 else "RGB")
-            arr = np.asarray(Image.fromarray(arr, mode=mode).resize(size, Image.Resampling.LANCZOS))
+            arr = np.asarray(Image.fromarray(arr).resize(size, Image.Resampling.LANCZOS))
         return np.ascontiguousarray(arr)
 
     @staticmethod
