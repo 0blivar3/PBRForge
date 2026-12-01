@@ -60,7 +60,8 @@ def save_image(path: str | Path, image: np.ndarray) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     arr = np.asarray(image)
-    if arr.ndim not in (2, 3) or (arr.ndim == 3 and arr.shape[2] not in (1, 3, 4)):
+    if (arr.ndim not in (2, 3) or arr.shape[0] <= 0 or arr.shape[1] <= 0
+            or (arr.ndim == 3 and arr.shape[2] not in (1, 3, 4))):
         raise ValueError(f"Unsupported image shape for export: {arr.shape}")
     if not np.issubdtype(arr.dtype, np.number) or not np.isfinite(arr).all():
         raise ValueError("Image contains invalid numeric values")
