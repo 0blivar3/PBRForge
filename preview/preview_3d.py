@@ -87,13 +87,22 @@ class PBRGLView(QOpenGLWidget):
     def set_mesh(self, name):
         self.mesh_name = name.lower()
         if self.isValid():
-            self.makeCurrent()
-            self._upload_mesh()
-            self.doneCurrent()
+            try:
+                self.makeCurrent()
+                self._upload_mesh()
+            except Exception as exc:
+                self.gl_error = str(exc)
+                panel = self.parent()
+                if panel is not None and hasattr(panel, "error_label"):
+                    panel.error_label.setText("Could not update preview model: " + self.gl_error)
+            finally:
+                self.doneCurrent()
         self.update()
 
     def initializeGL(self):
         try:
+            if self.context() is not None:
+                self.context().aboutToBeDestroyed.connect(self.cleanup)
             GL.glEnable(GL.GL_DEPTH_TEST)
             GL.glEnable(GL.GL_CULL_FACE)
             GL.glCullFace(GL.GL_BACK)
@@ -183,6 +192,15 @@ class PBRGLView(QOpenGLWidget):
         else: GL.glUniformMatrix4fv(loc,1,GL.GL_TRUE,np.asarray(value,dtype=np.float32))
 
     def paintGL(self):
+        try:
+            self._paint_scene()
+        except Exception as exc:
+            self.gl_error = str(exc)
+            panel = self.parent()
+            if panel is not None and hasattr(panel, "error_label"):
+                panel.error_label.setText("3D rendering failed: " + self.gl_error)
+
+    def _paint_scene(self):
         GL.glClearColor(.075,.085,.105,1)
         GL.glClear(GL.GL_COLOR_BUFFER_BIT|GL.GL_DEPTH_BUFFER_BIT)
         if self.program is None or self.gl_error:
