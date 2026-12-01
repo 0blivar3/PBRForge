@@ -10,3 +10,20 @@ def test_project_roundtrip(tmp_path):
     assert np.array_equal(source, loaded_source)
     assert np.array_equal(height, maps["height"])
     assert manifest["name"] == "Test"
+
+
+def test_project_rejects_unsafe_map_names(tmp_path):
+    import pytest
+    source = np.zeros((2, 2, 3), dtype=np.uint8)
+    with pytest.raises(ValueError, match="Invalid or reserved"):
+        save_project(tmp_path / "bad.pbrforge", source, {"../escape": source}, "Bad")
+
+
+def test_project_preserves_float_unit_maps(tmp_path):
+    source = np.zeros((2, 2, 3), dtype=np.uint8)
+    height = np.array([[0.0, 0.5], [1.0, 0.25]], dtype=np.float32)
+    path = tmp_path / "float.pbrforge"
+    save_project(path, source, {"height": height}, "Float")
+    _, maps, _ = load_project(path)
+    assert maps["height"][0, 1] in (127, 128)
+    assert maps["height"][1, 0] == 255
