@@ -50,6 +50,10 @@ class ImagePreview:
     @staticmethod
     def _display_size(array: np.ndarray, limit: int = 1024) -> np.ndarray:
         arr = np.asarray(array)
+        if arr.ndim not in (2, 3) or arr.shape[0] <= 0 or arr.shape[1] <= 0:
+            raise ValueError(f"Preview expects a non-empty 2D/3D image; got {arr.shape}")
+        if arr.ndim == 3 and arr.shape[2] not in (1, 3, 4):
+            raise ValueError(f"Unsupported preview channel count: {arr.shape[2]}")
         if arr.dtype == np.uint16:
             arr = np.rint(arr.astype(np.float32) / 257.0).astype(np.uint8)
         elif np.issubdtype(arr.dtype, np.floating):
