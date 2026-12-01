@@ -416,7 +416,11 @@ class MainWindow(QMainWindow):
             "strength": self.normal_strength, "blur": self.normal_blur,
         }, {"use_height": self.use_height})
         stored_convention = settings.get("normal_map_convention")
-        self.normal_map_convention = stored_convention if stored_convention in ("opengl", "directx") else None
+        self.normal_map_convention = (
+            stored_convention
+            if "normal" in self.maps and stored_convention in ("opengl", "directx")
+            else None
+        )
         apply_group("roughness", {"method": self.rough_method}, {
             "contrast": self.rough_contrast, "brightness": self.rough_brightness,
             "detail": self.rough_detail, "blur": self.rough_blur, "gamma": self.rough_gamma,
