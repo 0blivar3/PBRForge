@@ -29,8 +29,12 @@ def export_maps(directory: str | Path, material_name: str, source: np.ndarray,
     ext = extension.lower().lstrip(".")
     if ext not in ("png", "tga", "tif", "tiff"):
         raise ValueError("Export format must be PNG, TGA or TIFF")
-    convention = normal_convention.lower()
-    if convention not in ("opengl", "directx", "gl", "dx", "y+", "y-"):
+    convention_input = str(normal_convention).strip().lower().replace("−", "-")
+    if convention_input.startswith("opengl") or convention_input in ("gl", "y+"):
+        convention = "opengl"
+    elif convention_input.startswith("directx") or convention_input in ("dx", "y-"):
+        convention = "directx"
+    else:
         raise ValueError("Normal convention must be OpenGL or DirectX")
     payload = {"albedo": source}
     seen_names = {"albedo"}
