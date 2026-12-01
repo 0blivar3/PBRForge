@@ -46,6 +46,14 @@ class ImagePreview:
     @staticmethod
     def _display_size(array: np.ndarray, limit: int = 1024) -> np.ndarray:
         arr = np.asarray(array)
+        if arr.dtype == np.uint16:
+            arr = np.rint(arr.astype(np.float32) / 257.0).astype(np.uint8)
+        elif np.issubdtype(arr.dtype, np.floating):
+            if arr.size and float(arr.max()) <= 1.0:
+                arr = np.clip(arr, 0.0, 1.0) * 255.0
+            arr = np.clip(arr, 0, 255).astype(np.uint8)
+        elif arr.dtype != np.uint8:
+            arr = np.clip(arr, 0, 255).astype(np.uint8)
         h, w = arr.shape[:2]
         scale = min(1.0, limit / max(h, w))
         if scale < 1.0:
@@ -88,8 +96,8 @@ class ImagePreview:
         elif comparison == "Source":
             shown = source
         elif comparison == "Side by side":
-            before = self._rgb(source)
-            after = self._rgb(result)
+            before = self._display_size(self._rgb(source))
+            after = self._display_size(self._rgb(result))
             height = max(before.shape[0], after.shape[0])
             width = max(before.shape[1], after.shape[1])
             before = np.asarray(Image.fromarray(before).resize((width, height), Image.Resampling.LANCZOS))
