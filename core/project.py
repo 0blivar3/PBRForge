@@ -87,13 +87,18 @@ def load_project(path: str | Path) -> tuple[np.ndarray, dict[str, np.ndarray], d
             raise ValueError("Project archive contains too much data")
         if any(info.file_size > MAX_TEXTURE_BYTES for info in infos):
             raise ValueError("A project texture exceeds the 512 MB limit")
-        if "project.json" not in archive.namelist():
+        manifest_info = next((info for info in infos if info.filename == "project.json"), None)
+        if manifest_info is None:
             raise ValueError("Project archive is missing project.json")
+        if manifest_info.file_size > 2_000_000:
+            raise ValueError("Project manifest is unexpectedly large")
         manifest = json.loads(archive.read("project.json"))
         if not isinstance(manifest, dict) or manifest.get("format") != "PBRForge" or manifest.get("version") != PROJECT_VERSION:
             raise ValueError("Unsupported or invalid PBRForge project")
         keys = manifest.get("maps")
-        if not isinstance(keys, list) or not keys or len(keys) > 128 or len(set(keys)) != len(keys):
+        if (not isinstance(keys, list) or not keys or len(keys) > 128
+                or any(not isinstance(key, str) for key in keys)
+                or len(set(keys)) != len(keys)):
             raise ValueError("Project manifest has an invalid map list")
         if "source" not in keys:
             raise ValueError("Project does not contain a source texture")
