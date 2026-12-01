@@ -27,3 +27,11 @@ def test_export_overwrite_replaces_whole_package(tmp_path):
     from PIL import Image
     with Image.open(tmp_path / "Stone_Albedo.png") as image:
         assert np.asarray(image).min() == 255
+
+
+def test_export_normal_convention_accepts_display_labels(tmp_path):
+    source = np.zeros((2, 2, 3), dtype=np.uint8)
+    export_maps(tmp_path, "OpenGL", source, {}, normal_convention="OpenGL (Y+)")
+    import json
+    info = json.loads((tmp_path / "MaterialInfo.json").read_text(encoding="utf-8"))
+    assert info["normal_convention"] == "opengl"
