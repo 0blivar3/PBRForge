@@ -51,3 +51,12 @@ def test_normal_float_height_uses_unit_range():
 def test_generators_reject_non_finite_input():
     with np.testing.assert_raises(ValueError):
         generate_height(np.array([[np.nan]], dtype=np.float32))
+
+
+def test_blur_cpu_fallback_handles_thin_images(monkeypatch):
+    import generators.height as height_module
+    monkeypatch.setattr(height_module, "cv2", None)
+    image = np.arange(5, dtype=np.float32).reshape(1, 5)
+    blurred = height_module._blur(image, 1.0)
+    assert blurred.shape == image.shape
+    assert np.isfinite(blurred).all()
