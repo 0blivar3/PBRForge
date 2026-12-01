@@ -130,7 +130,7 @@ class PBRGLView(QOpenGLWidget):
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.vbo)
         GL.glBufferData(GL.GL_ARRAY_BUFFER, data.nbytes, data, GL.GL_STATIC_DRAW)
         stride = data.shape[1] * 4
-        for location, size, offset in ((0,3,0),(1,3,12),(2,2,24),(3,3,32)):
+        for location, size, offset in ((0,3,0),(1,3,12),(2,2,24),(3,4,32)):
             GL.glEnableVertexAttribArray(location)
             GL.glVertexAttribPointer(location,size,GL.GL_FLOAT,GL.GL_FALSE,stride,ctypes.c_void_p(offset))
         GL.glBindVertexArray(0)
