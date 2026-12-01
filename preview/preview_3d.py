@@ -4,6 +4,7 @@ from pathlib import Path
 import ctypes
 import math
 import numpy as np
+from PIL import Image
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QSurfaceFormat
@@ -171,7 +172,13 @@ class PBRGLView(QOpenGLWidget):
             if arr is None:
                 continue
             rgba = self._as_rgba(arr)
-            h,w = rgba.shape[:2]
+            h, w = rgba.shape[:2]
+            max_size = min(4096, int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE)))
+            if max(h, w) > max_size:
+                scale = max_size / max(h, w)
+                size = (max(1, round(w * scale)), max(1, round(h * scale)))
+                rgba = np.asarray(Image.fromarray(rgba).resize(size, Image.Resampling.LANCZOS))
+                h, w = rgba.shape[:2]
             tex = GL.glGenTextures(1)
             GL.glBindTexture(GL.GL_TEXTURE_2D,tex)
             GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT,1)
