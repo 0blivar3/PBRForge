@@ -57,4 +57,4 @@ A .pbrforge file is a ZIP archive containing a versioned JSON manifest and PNG t
 
 ## Roadmap
 
-HDRI environment lighting, custom OBJ/GLB/GLTF model import, camera pan, advanced scene lighting controls, Metallic/AO/Opacity generation, painting, channel packing, seamless tools, batch processing and engine profiles remain future milestones.
+HDRI environment lighting, custom OBJ/GLB/GLTF model import, advanced scene lighting controls, Metallic/AO/Opacity generation, painting, channel packing, seamless tools, batch processing and engine profiles remain future milestones.
