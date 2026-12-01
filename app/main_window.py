@@ -27,6 +27,8 @@ class MainWindow(QMainWindow):
         self.source_path = None
         self.maps: dict[str, np.ndarray] = {}
         self.current_map = "source"
+        self.normal_map_convention = None
+        self._generation_normal_convention = "opengl"
         self._thread = self._worker = None
         self._closing = False
         self._file_actions = {}
@@ -207,7 +209,8 @@ class MainWindow(QMainWindow):
             file_size = source_path.stat().st_size
             image = load_image(source_path)
             self.source, self.source_path, self.maps = image, source_path, {}
-            self.history.reset(self.maps)
+            self.normal_map_convention = None
+            self.history.reset(self.maps, {"normal_convention": None})
             self.map_list.setCurrentRow(0)
             self._update_history_actions()
             self._refresh_preview()
@@ -228,7 +231,9 @@ class MainWindow(QMainWindow):
             self._sync_3d_preview()
 
     def _sync_3d_preview(self):
-        convention = "directx" if self.normal_convention.currentIndex() == 1 else "opengl"
+        convention = self.normal_map_convention
+        if "normal" not in self.maps or convention not in ("opengl", "directx"):
+            convention = "directx" if self.normal_convention.currentIndex() == 1 else "opengl"
         self.preview_3d.set_material(self.maps, self.source, convention)
 
     def _refresh_preview(self, *_):
@@ -271,6 +276,7 @@ class MainWindow(QMainWindow):
                 "invert": self.height_invert.isChecked(),
             }
         elif map_name == "normal":
+            self._generation_normal_convention = "opengl" if self.normal_convention.currentIndex() == 0 else "directx"
             params = {
                 "strength": self.normal_strength.value() / 10.0,
                 "blur": self.normal_blur.value() / 10.0,
@@ -311,7 +317,9 @@ class MainWindow(QMainWindow):
         if self._closing:
             return
         self.maps[name] = result
-        self.history.record(self.maps)
+        if name == "normal":
+            self.normal_map_convention = self._generation_normal_convention
+        self.history.record(self.maps, {"normal_convention": self.normal_map_convention})
         self._update_history_actions()
         self.map_list.setCurrentRow({"height": 1, "normal": 2, "roughness": 3}[name])
         self._refresh_preview()
@@ -353,6 +361,7 @@ class MainWindow(QMainWindow):
                 "convention": self.normal_convention.currentIndex(),
                 "use_height": self.use_height.isChecked(),
             },
+            "normal_map_convention": self.normal_map_convention,
             "roughness": {
                 "method": self.rough_method.currentText(),
                 "contrast": self.rough_contrast.value(),
@@ -406,6 +415,8 @@ class MainWindow(QMainWindow):
         apply_group("normal", {"convention": self.normal_convention}, {
             "strength": self.normal_strength, "blur": self.normal_blur,
         }, {"use_height": self.use_height})
+        stored_convention = settings.get("normal_map_convention")
+        self.normal_map_convention = stored_convention if stored_convention in ("opengl", "directx") else None
         apply_group("roughness", {"method": self.rough_method}, {
             "contrast": self.rough_contrast, "brightness": self.rough_brightness,
             "detail": self.rough_detail, "blur": self.rough_blur, "gamma": self.rough_gamma,
@@ -439,6 +450,7 @@ class MainWindow(QMainWindow):
 
     def _restore_history(self, state):
         self.maps = state
+        self.normal_map_convention = self.history.current_metadata.get("normal_convention")
         self._update_history_actions()
         self._refresh_preview()
         self.operation.setText("History state restored")
@@ -484,7 +496,7 @@ class MainWindow(QMainWindow):
             self.source, self.maps = source, maps
             self._apply_settings(manifest.get("settings", {}))
             self.source_path = None
-            self.history.reset(self.maps)
+            self.history.reset(self.maps, {"normal_convention": self.normal_map_convention})
             self._update_history_actions()
             self.map_list.setCurrentRow(0)
             self._refresh_preview()
@@ -505,8 +517,9 @@ class MainWindow(QMainWindow):
         if not ok or not name.strip():
             return
         try:
+            export_convention = self.normal_map_convention if "normal" in self.maps else self.normal_convention.currentText()
             files = export_maps(directory, name.strip(), self.source, self.maps,
-                                normal_convention=self.normal_convention.currentText())
+                                normal_convention=export_convention)
             QMessageBox.information(self, "Export complete",
                                     f"Exported {len(files)} files to:\n{directory}")
         except FileExistsError as exc:
@@ -516,7 +529,7 @@ class MainWindow(QMainWindow):
             if answer == QMessageBox.StandardButton.Yes:
                 try:
                     files = export_maps(directory, name.strip(), self.source, self.maps,
-                        normal_convention=self.normal_convention.currentText(), overwrite=True)
+                        normal_convention=export_convention, overwrite=True)
                     QMessageBox.information(self, "Export complete", f"Exported {len(files)} files.")
                 except Exception as retry_exc:
                     QMessageBox.critical(self, "Export failed", str(retry_exc))
