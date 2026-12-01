@@ -273,7 +273,11 @@ class PBRGLView(QOpenGLWidget):
     def mouseReleaseEvent(self,event):
         self.last_pos=None
     def wheelEvent(self,event):
-        self.distance=max(1.2,min(10,self.distance*(.88 if event.angleDelta().y()>0 else 1.14)))
+        delta = event.angleDelta().y()
+        if delta == 0:
+            super().wheelEvent(event)
+            return
+        self.distance=max(1.2,min(10,self.distance*(.88 if delta>0 else 1.14)))
         self.update()
     def reset_camera(self):
         self.yaw,self.pitch,self.distance=35.0,18.0,2.8
