@@ -4,13 +4,13 @@
 
 ## Current milestone — interactive 3D PBR preview
 
-- Import PNG, JPEG, BMP, TIFF, TGA and WebP source textures.
+- Import PNG, JPEG, BMP, TIFF, TGA and WebP source textures, including lossless 16-bit grayscale height/displacement data.
 - Procedural Height generation: luminance, grayscale, edge and combined modes, with contrast, brightness, detail, blur and inversion controls.
-- Tangent-space Normal Map generation with strength, pre-blur and OpenGL (Y+) / DirectX (Y−) conventions. A generated Height map can be used as the normal source.
+- Tangent-space Normal Map generation with strength, pre-blur and OpenGL (Y+) / DirectX (Y−) conventions. A generated Height map can be used as the normal source; the 3D shader respects the selected green-channel convention.
 - Procedural Roughness estimation: detail, brightness and local-contrast methods, with contrast, brightness, detail, blur, gamma and inversion controls.
 - Interactive 2D preview with mouse-wheel zoom, drag-to-pan and fit-to-window.
 - Real OpenGL 3.3 3D material viewport using GLSL and a Cook–Torrance / GGX lighting model.
-- Procedural Plane, Cube, Sphere, Cylinder and Torus preview meshes with generated tangent frames.
+- Procedural Plane, Cube, Sphere, closed Cylinder and Torus preview meshes with orthonormal, handed tangent frames.
 - Tangent-space normal mapping and Albedo / Normal / Roughness / Metallic / AO texture slots.
 - Orbit camera (left-drag), zoom (wheel), UV tiling, light intensity and default roughness/metallic controls.
 - Diagnostic display modes for Normal, Roughness, Metallic and AO maps.
