@@ -27,7 +27,8 @@ def test_shader_sources_are_present_and_use_glsl_330():
     fragment = (shader_dir / "pbr.frag").read_text(encoding="utf-8")
     assert vertex.startswith("#version 330 core")
     assert fragment.startswith("#version 330 core")
-    assert "aTangent" in vertex and "vTBN" in vertex
+    assert "vec4 aTangent" in vertex and "vTBN" in vertex
+    assert "uNormalYSign" in fragment
     assert "distributionGGX" in fragment and "fresnelSchlick" in fragment
 
 
