@@ -1,29 +1,86 @@
 from __future__ import annotations
+
 import json
+import os
+import re
+import tempfile
 from pathlib import Path
+
 import numpy as np
+
 from core.image_io import save_image
+
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$")
+_SAFE_MAP = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
 
 def export_maps(directory: str | Path, material_name: str, source: np.ndarray,
                 maps: dict[str, np.ndarray], extension: str = "png",
                 normal_convention: str = "opengl", overwrite: bool = False) -> list[Path]:
     directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
+    if not isinstance(material_name, str) or not _SAFE_NAME.fullmatch(material_name.strip()):
+        raise ValueError("Material name must be 1–80 safe characters and cannot contain path separators")
+    material_name = material_name.strip()
     ext = extension.lower().lstrip(".")
     if ext not in ("png", "tga", "tif", "tiff"):
         raise ValueError("Export format must be PNG, TGA or TIFF")
-    payload = {"albedo": source, **maps}
+    convention = normal_convention.lower()
+    if convention not in ("opengl", "directx", "gl", "dx", "y+", "y-"):
+        raise ValueError("Normal convention must be OpenGL or DirectX")
+    payload = {"albedo": source}
+    for key, array in maps.items():
+        if not isinstance(key, str) or not _SAFE_MAP.fullmatch(key) or key == "albedo":
+            raise ValueError(f"Invalid or reserved texture map name: {key!r}")
+        payload[key] = array
     outputs = [directory / f"{material_name}_{key.title()}.{ext}" for key in payload]
     metadata_path = directory / "MaterialInfo.json"
-    conflicts = [p for p in [*outputs, metadata_path] if p.exists()]
+    destinations = [*outputs, metadata_path]
+    directory.mkdir(parents=True, exist_ok=True)
+    conflicts = [path for path in destinations if path.exists()]
     if conflicts and not overwrite:
-        raise FileExistsError("Existing files: " + ", ".join(p.name for p in conflicts))
-    for (key, array), output in zip(payload.items(), outputs):
-        save_image(output, array)
-    info = {"name": material_name, "format": "PBRForge Material Package",
-            "normal_convention": normal_convention,
-            "textures": {key: output.name for key, output in zip(payload, outputs)},
-            "notes": {"roughness": "Procedural estimate; artist review recommended.",
-                      "ao": "Approximate texture-space result, not scene-baked AO."}}
-    metadata_path.write_text(json.dumps(info, indent=2), encoding="utf-8")
-    return [*outputs, metadata_path]
+        raise FileExistsError("Existing files: " + ", ".join(path.name for path in conflicts))
+
+    info = {
+        "name": material_name,
+        "format": "PBRForge Material Package",
+        "normal_convention": convention,
+        "textures": {key: output.name for key, output in zip(payload, outputs)},
+        "notes": {
+            "roughness": "Procedural estimate; artist review recommended.",
+            "ao": "Approximate texture-space result, not scene-baked AO."
+        }
+    }
+    staged, backup = [], []
+    with tempfile.TemporaryDirectory(prefix=".pbrforge-export-", dir=directory) as temp:
+        stage_dir = Path(temp) / "stage"
+        backup_dir = Path(temp) / "backup"
+        stage_dir.mkdir()
+        backup_dir.mkdir()
+        for (key, array), output in zip(payload.items(), outputs):
+            staged_path = stage_dir / output.name
+            save_image(staged_path, np.asarray(array))
+            staged.append((staged_path, output))
+        metadata_stage = stage_dir / metadata_path.name
+        metadata_stage.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding="utf-8")
+        staged.append((metadata_stage, metadata_path))
+        committed = []
+        try:
+            for index, destination in enumerate(destinations):
+                if destination.exists():
+                    backup_path = backup_dir / f"{index}.bak"
+                    os.replace(destination, backup_path)
+                    backup.append((backup_path, destination))
+            for stage_path, destination in staged:
+                os.replace(stage_path, destination)
+                committed.append(destination)
+        except Exception:
+            for destination in committed:
+                try:
+                    destination.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            for backup_path, destination in reversed(backup):
+                if backup_path.exists():
+                    os.replace(backup_path, destination)
+            raise
+    return destinations
