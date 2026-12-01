@@ -38,3 +38,17 @@ def test_history_is_bounded():
         history.record({"height": np.full((1, 1), value, dtype=np.uint8)})
     assert history.can_undo
     assert history.undo()["height"][0, 0] == 3
+
+
+def test_history_respects_memory_budget():
+    history = MapHistory(limit=10, max_bytes=32)
+    history.reset({"height": np.zeros((4, 4), dtype=np.uint8)})
+    history.record({"height": np.ones((4, 4), dtype=np.uint8)})
+    assert history.memory_bytes <= 32
+    assert not history.can_undo
+
+
+def test_empty_history_undo_is_safe():
+    history = MapHistory()
+    assert history.undo() == {}
+    assert history.redo() == {}
