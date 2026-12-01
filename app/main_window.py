@@ -28,6 +28,9 @@ class MainWindow(QMainWindow):
         self.maps: dict[str, np.ndarray] = {}
         self.current_map = "source"
         self._thread = self._worker = None
+        self._closing = False
+        self._file_actions = {}
+        self._generate_buttons = []
         self.history = MapHistory(limit=20)
         self._build_ui()
         self._build_menu()
@@ -131,6 +134,7 @@ class MainWindow(QMainWindow):
             button.setMinimumHeight(36)
             button.clicked.connect(lambda checked=False, key=map_key: self._generate(key))
             panel_layout.addWidget(button)
+            self._generate_buttons.append(button)
         panel_layout.addStretch()
         panel_scroll = QScrollArea()
         panel_scroll.setWidgetResizable(True)
@@ -177,6 +181,7 @@ class MainWindow(QMainWindow):
             action = QAction(label, self)
             action.triggered.connect(callback)
             file_menu.addAction(action)
+            self._file_actions[label] = action
         file_menu.addSeparator()
         exit_action = QAction("Exit", self)
         exit_action.triggered.connect(self.close)
@@ -279,12 +284,18 @@ class MainWindow(QMainWindow):
                 "gamma": self.rough_gamma.value() / 100.0,
                 "invert": self.rough_invert.isChecked(),
             }
+        source_snapshot = self.source.copy()
+        if "height_map" in params:
+            params["height_map"] = np.array(params["height_map"], copy=True)
+        self._set_generation_busy(True)
         self._thread = QThread(self)
-        self._worker = GenerationWorker(self.source.copy(), map_name, params)
+        self._worker = GenerationWorker(source_snapshot, map_name, params)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.finished.connect(self._generation_done)
         self._worker.failed.connect(self._generation_failed)
+        self._worker.finished.connect(self._worker.deleteLater)
+        self._worker.failed.connect(self._worker.deleteLater)
         self._worker.finished.connect(self._thread.quit)
         self._worker.failed.connect(self._thread.quit)
         self._thread.finished.connect(self._cleanup_worker)
@@ -293,6 +304,8 @@ class MainWindow(QMainWindow):
         self._thread.start()
 
     def _generation_done(self, name, result):
+        if self._closing:
+            return
         self.maps[name] = result
         self.history.record(self.maps)
         self._update_history_actions()
@@ -302,13 +315,30 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"{name.title()} map generated successfully")
 
     def _generation_failed(self, message):
+        if self._closing:
+            return
         self.operation.setText("Generation failed")
         QMessageBox.critical(self, "Generation failed", message)
+
+    def _set_generation_busy(self, busy: bool):
+        for action in self._file_actions.values():
+            action.setEnabled(not busy)
+        for button in self._generate_buttons:
+            button.setEnabled(not busy)
+        self.map_list.setEnabled(not busy)
 
     def _cleanup_worker(self):
         self.progress.setRange(0, 1)
         self.progress.setValue(1)
         self._worker = self._thread = None
+        self._set_generation_busy(False)
+
+    def closeEvent(self, event):
+        self._closing = True
+        if self._thread is not None and self._thread.isRunning():
+            self._thread.quit()
+            self._thread.wait()
+        event.accept()
 
     def _restore_history(self, state):
         self.maps = state
