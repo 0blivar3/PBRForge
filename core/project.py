@@ -27,7 +27,8 @@ def _validate_key(key: str) -> str:
 
 def _encode_png(array: np.ndarray) -> bytes:
     arr = np.asarray(array)
-    if arr.ndim not in (2, 3) or (arr.ndim == 3 and arr.shape[2] not in (1, 3, 4)):
+    if (arr.ndim not in (2, 3) or arr.shape[0] <= 0 or arr.shape[1] <= 0
+            or (arr.ndim == 3 and arr.shape[2] not in (1, 3, 4))):
         raise ValueError(f"Unsupported project texture shape: {arr.shape}")
     if not np.issubdtype(arr.dtype, np.number) or not np.isfinite(arr).all():
         raise ValueError("Project textures must contain finite numeric values")
