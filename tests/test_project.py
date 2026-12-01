@@ -27,3 +27,13 @@ def test_project_preserves_float_unit_maps(tmp_path):
     _, maps, _ = load_project(path)
     assert maps["height"][0, 1] in (127, 128)
     assert maps["height"][1, 0] == 255
+
+
+def test_project_roundtrip_preserves_16bit_height(tmp_path):
+    height = np.array([[0, 1024], [32768, 65535]], dtype=np.uint16)
+    source = np.zeros((2, 2, 3), dtype=np.uint8)
+    path = tmp_path / "height16.pbrforge"
+    save_project(path, source, {"height": height}, "Height16")
+    _, maps, _ = load_project(path)
+    assert maps["height"].dtype == np.uint16
+    assert np.array_equal(maps["height"], height)
