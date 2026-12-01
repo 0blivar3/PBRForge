@@ -29,3 +29,25 @@ def test_roughness_is_grayscale():
     source = np.random.default_rng(4).integers(0, 256, (24, 24, 3), dtype=np.uint8)
     result = generate_roughness(source)
     assert result.shape == (24, 24) and result.dtype == np.uint8
+
+
+def test_generators_handle_single_pixel_dimensions():
+    source = np.array([[127]], dtype=np.uint8)
+    height = generate_height(source, method="edges")
+    normal = generate_normal(height, blur=1.0)
+    roughness = generate_roughness(source, blur=1.0)
+    assert height.shape == (1, 1)
+    assert normal.shape == (1, 1, 3)
+    assert roughness.shape == (1, 1)
+
+
+def test_normal_float_height_uses_unit_range():
+    height = np.tile(np.linspace(0.0, 1.0, 8, dtype=np.float32), (8, 1))
+    normal = generate_normal(height, strength=1.0)
+    assert normal.shape == (8, 8, 3)
+    assert np.all(normal[..., 0] < 128)
+
+
+def test_generators_reject_non_finite_input():
+    with np.testing.assert_raises(ValueError):
+        generate_height(np.array([[np.nan]], dtype=np.float32))
