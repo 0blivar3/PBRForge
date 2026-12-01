@@ -6,7 +6,7 @@ from preview.mesh import create_mesh
 @pytest.mark.parametrize("name", ["plane", "cube", "sphere", "cylinder", "torus"])
 def test_preview_mesh_is_valid_triangle_stream(name):
     mesh = create_mesh(name)
-    assert mesh.ndim == 2 and mesh.shape[1] == 11
+    assert mesh.ndim == 2 and mesh.shape[1] == 12
     assert mesh.shape[0] >= 6 and mesh.shape[0] % 3 == 0
     assert np.isfinite(mesh).all()
     normals = np.linalg.norm(mesh[:, 3:6], axis=1)
@@ -39,7 +39,7 @@ def test_preview_module_imports_with_declared_dependencies():
 
 
 def test_cube_triangles_face_outward():
-    mesh = create_mesh("cube").reshape(-1, 3, 11)
+    mesh = create_mesh("cube").reshape(-1, 3, 12)
     for triangle in mesh:
         edge_a = triangle[1, :3] - triangle[0, :3]
         edge_b = triangle[2, :3] - triangle[0, :3]
@@ -59,3 +59,12 @@ def test_texture_conversion_rejects_two_channel_data():
     from preview.preview_3d import PBRGLView
     with pytest.raises(ValueError, match="Expected grayscale"):
         PBRGLView._as_rgba(np.zeros((4, 4, 2), dtype=np.uint8))
+
+
+def test_plane_tangent_space_preserves_uv_handedness():
+    mesh = create_mesh("plane")
+    tangent = mesh[0, 8:11]
+    handedness = mesh[0, 11]
+    normal = mesh[0, 3:6]
+    bitangent = np.cross(normal, tangent) * handedness
+    assert np.dot(bitangent, np.array([0.0, 0.0, 1.0])) > 0.99
