@@ -18,7 +18,11 @@ class _TextureView(QGraphicsView):
         self._zoom = 1.0
 
     def wheelEvent(self, event):
-        factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
+        delta = event.angleDelta().y()
+        if delta == 0:
+            super().wheelEvent(event)
+            return
+        factor = 1.18 if delta > 0 else 1 / 1.18
         if 0.05 <= self._zoom * factor <= 32:
             self.scale(factor, factor)
             self._zoom *= factor
