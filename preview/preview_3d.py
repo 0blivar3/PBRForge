@@ -56,15 +56,31 @@ class PBRGLView(QOpenGLWidget):
         self.roughness, self.metallic, self.ao_intensity, self.opacity = .55, 0.0, 1.0, 1.0
         self.light_intensity, self.display_mode = 3.0, 0
         self.gl_error = ""
+        self._texture_signature = None
 
     def set_material(self, maps: dict, albedo=None):
-        self.maps = dict(maps)
+        new_maps = dict(maps)
         if albedo is not None:
-            self.maps["albedo"] = albedo
-        if self.isValid():
-            self.makeCurrent()
-            self._upload_textures()
-            self.doneCurrent()
+            new_maps["albedo"] = albedo
+        signature = tuple(
+            (key, id(value), getattr(value, "shape", None), getattr(value, "dtype", None))
+            for key, value in sorted(new_maps.items())
+            if key in ("albedo", "normal", "roughness", "metallic", "ao")
+        )
+        changed = signature != self._texture_signature
+        self.maps = new_maps
+        self._texture_signature = signature
+        if changed and self.isValid():
+            try:
+                self.makeCurrent()
+                self._upload_textures()
+            except Exception as exc:
+                self.gl_error = str(exc)
+                panel = self.parent()
+                if panel is not None and hasattr(panel, "error_label"):
+                    panel.error_label.setText("Could not update material textures: " + self.gl_error)
+            finally:
+                self.doneCurrent()
         self.update()
 
     def set_mesh(self, name):
@@ -112,14 +128,18 @@ class PBRGLView(QOpenGLWidget):
     def _as_rgba(array):
         arr = np.asarray(array)
         if arr.ndim == 2:
-            arr = np.repeat(arr[...,None],3,axis=2)
+            arr = np.repeat(arr[..., None], 3, axis=2)
+        if arr.ndim != 3 or arr.shape[2] not in (1, 3, 4):
+            raise ValueError(f"Expected grayscale, RGB or RGBA texture; got {arr.shape}")
+        if not np.issubdtype(arr.dtype, np.number) or not np.isfinite(arr).all():
+            raise ValueError("Material texture contains invalid numeric values")
+        if np.issubdtype(arr.dtype, np.floating) and (arr.size == 0 or float(arr.max()) <= 1.0):
+            arr = np.clip(arr, 0.0, 1.0) * 255.0
         if arr.shape[2] == 1:
-            arr = np.repeat(arr,3,axis=2)
+            arr = np.repeat(arr, 3, axis=2)
         if arr.shape[2] == 3:
-            arr = np.concatenate((arr,np.full((*arr.shape[:2],1),255,dtype=arr.dtype)),axis=2)
-        if arr.dtype != np.uint8:
-            arr = np.clip(arr,0,255).astype(np.uint8)
-        return np.ascontiguousarray(arr)
+            arr = np.concatenate((arr, np.full((*arr.shape[:2], 1), 255, dtype=arr.dtype)), axis=2)
+        return np.ascontiguousarray(np.clip(arr, 0, 255).astype(np.uint8))
 
     def _upload_textures(self):
         if self.program is None:
@@ -200,7 +220,6 @@ class PBRGLView(QOpenGLWidget):
         has_alpha=bool(albedo is not None and np.asarray(albedo).ndim==3
                        and np.asarray(albedo).shape[2]==4)
         self._uniform("uHasAlpha",int(has_alpha))
-        GL.glUseProgram(self.program)
         GL.glBindVertexArray(self.vao)
         GL.glDrawArrays(GL.GL_TRIANGLES,0,self.count)
         GL.glBindVertexArray(0)
@@ -239,7 +258,9 @@ class PBRGLView(QOpenGLWidget):
         self.textures.clear()
         if self.vbo: GL.glDeleteBuffers(1,[self.vbo])
         if self.vao: GL.glDeleteVertexArrays(1,[self.vao])
-        if self.program: GL.glDeleteProgram(self.program)
+        if self.program:
+            GL.glDeleteProgram(self.program)
+        self.vbo = self.vao = self.program = None
         self.doneCurrent()
 
 
