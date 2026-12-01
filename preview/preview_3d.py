@@ -175,7 +175,7 @@ class PBRGLView(QOpenGLWidget):
                 continue
             rgba = self._as_rgba(arr)
             h, w = rgba.shape[:2]
-            max_size = min(4096, int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE)))
+            max_size = min(2048, int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE)))
             if max(h, w) > max_size:
                 scale = max_size / max(h, w)
                 size = (max(1, round(w * scale)), max(1, round(h * scale)))
