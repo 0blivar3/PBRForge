@@ -14,6 +14,7 @@ uniform int uHasMetallic;
 uniform int uHasAO;
 uniform int uHasAlpha;
 uniform float uNormalStrength;
+uniform float uNormalYSign;
 uniform float uRoughnessValue;
 uniform float uMetallicValue;
 uniform float uAOIntensity;
@@ -47,6 +48,7 @@ void main() {
     if (uHasNormal == 1) {
         vec3 mapN = texture(uNormal,uv).xyz * 2.0 - 1.0;
         mapN.xy *= uNormalStrength;
+        mapN.y *= uNormalYSign;
         N = normalize(vTBN * normalize(mapN));
     }
     vec3 V = normalize(uCameraPosition-vWorldPos);
@@ -61,7 +63,11 @@ void main() {
     vec3 spec=(D*G*F)/max(4.0*nv*nl,0.001);
     vec3 kd=(1.0-F)*(1.0-metal);
     vec3 direct=(kd*base.rgb/PI+spec)*uLightColor*nl;
-    vec3 color=(uAmbientColor*base.rgb*ao+direct)*1.0;
+    vec3 color=(uAmbientColor*base.rgb*ao+direct);
+    if(uDisplayMode==0) {
+        color = color / (color + vec3(1.0));
+        color = pow(max(color, vec3(0.0)), vec3(1.0/2.2));
+    }
     if(uDisplayMode==1) color=vec3(rough);
     if(uDisplayMode==2) color=vec3(metal);
     if(uDisplayMode==3) color=vec3(ao);
