@@ -338,6 +338,12 @@ class MainWindow(QMainWindow):
         for button in self._generate_buttons:
             button.setEnabled(not busy)
         self.map_list.setEnabled(not busy)
+        if hasattr(self, "undo_action"):
+            if busy:
+                self.undo_action.setEnabled(False)
+                self.redo_action.setEnabled(False)
+            else:
+                self._update_history_actions()
 
     def _cleanup_worker(self):
         self.progress.setRange(0, 1)
