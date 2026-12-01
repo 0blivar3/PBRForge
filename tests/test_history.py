@@ -52,3 +52,16 @@ def test_empty_history_undo_is_safe():
     history = MapHistory()
     assert history.undo() == {}
     assert history.redo() == {}
+
+
+def test_history_restores_normal_map_metadata_with_snapshots():
+    history = MapHistory(limit=5)
+    history.reset({}, {"normal_convention": None})
+    opengl = {"normal": np.zeros((2, 2, 3), dtype=np.uint8)}
+    history.record(opengl, {"normal_convention": "opengl"})
+    directx = {"normal": np.ones((2, 2, 3), dtype=np.uint8)}
+    history.record(directx, {"normal_convention": "directx"})
+    history.undo()
+    assert history.current_metadata["normal_convention"] == "opengl"
+    history.redo()
+    assert history.current_metadata["normal_convention"] == "directx"
