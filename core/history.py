@@ -10,6 +10,7 @@ class MapHistory:
         self.limit = max(2, int(limit))
         self.max_bytes = max(1, int(max_bytes))
         self._states: list[dict[str, np.ndarray]] = []
+        self._metadata: list[dict] = []
         self._index = -1
         self._bytes = 0
 
@@ -35,24 +36,28 @@ class MapHistory:
             len(self._states) > self.limit or self._bytes > self.max_bytes
         ):
             removed = self._states.pop(0)
+            self._metadata.pop(0)
             self._bytes -= self._size(removed)
             self._index -= 1
         self._index = max(0, self._index) if self._states else -1
 
-    def reset(self, state: dict[str, np.ndarray] | None = None) -> None:
+    def reset(self, state: dict[str, np.ndarray] | None = None, metadata: dict | None = None) -> None:
         copied = self._copy(state or {})
         self._states = [copied]
+        self._metadata = [dict(metadata or {})]
         self._index = 0
         self._bytes = self._size(copied)
 
-    def record(self, state: dict[str, np.ndarray]) -> None:
+    def record(self, state: dict[str, np.ndarray], metadata: dict | None = None) -> None:
         if self._index < 0:
-            self.reset(state)
+            self.reset(state, metadata)
             return
         self._states = self._states[:self._index + 1]
+        self._metadata = self._metadata[:self._index + 1]
         self._recount()
         copied = self._copy(state)
         self._states.append(copied)
+        self._metadata.append(dict(metadata or {}))
         self._bytes += self._size(copied)
         self._index = len(self._states) - 1
         self._trim()
@@ -68,6 +73,12 @@ class MapHistory:
     @property
     def memory_bytes(self) -> int:
         return self._bytes
+
+    @property
+    def current_metadata(self) -> dict:
+        if not self._metadata or self._index < 0:
+            return {}
+        return dict(self._metadata[self._index])
 
     def undo(self) -> dict[str, np.ndarray]:
         if not self._states:
