@@ -517,7 +517,11 @@ class MainWindow(QMainWindow):
         if not ok or not name.strip():
             return
         try:
-            export_convention = self.normal_map_convention if "normal" in self.maps else self.normal_convention.currentText()
+            export_convention = (
+                self.normal_map_convention
+                if "normal" in self.maps and self.normal_map_convention in ("opengl", "directx")
+                else self.normal_convention.currentText()
+            )
             files = export_maps(directory, name.strip(), self.source, self.maps,
                                 normal_convention=export_convention)
             QMessageBox.information(self, "Export complete",
