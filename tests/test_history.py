@@ -41,7 +41,7 @@ def test_history_is_bounded():
 
 
 def test_history_respects_memory_budget():
-    history = MapHistory(limit=10, max_bytes=32)
+    history = MapHistory(limit=10, max_bytes=20)
     history.reset({"height": np.zeros((4, 4), dtype=np.uint8)})
     history.record({"height": np.ones((4, 4), dtype=np.uint8)})
     assert history.memory_bytes <= 32
